@@ -220,6 +220,21 @@ function lerPreco_(v) {
   return isNaN(n) || n <= 0 ? null : Math.round(n * 100) / 100;
 }
 
+/* Devolve os 14 dígitos do CNPJ contido em um texto, ou '' se não houver um CNPJ válido.
+   Só os dígitos importam: pontos, barras, traços e espaços são ignorados.
+   Célula numérica do Excel perde o zero à esquerda (ex.: 0123... vira 123...),
+   então 12 ou 13 dígitos são completados com zeros quando o resultado é válido. */
+function extrairCnpj_(texto) {
+  const s = String(texto == null ? '' : texto);
+  const blocos = s.match(/\d[\d.\/\-\s]*\d/g) || [];
+  for (let i = 0; i < blocos.length; i++) {
+    const d = blocos[i].replace(/\D/g, '');
+    if (d.length === 14 && cnpjValido(d)) return d;
+    if ((d.length === 12 || d.length === 13) && cnpjValido(d.padStart(14, '0'))) return d.padStart(14, '0');
+  }
+  return '';
+}
+
 /* Procura um rótulo e devolve o valor ao lado (mesma célula, abaixo ou à direita). */
 function procurarRotulo_(linhas, reRotulo, aceitar) {
   for (let r = 0; r < Math.min(linhas.length, 40); r++) {
@@ -248,6 +263,49 @@ function ref_(r, c) {
   let s = '', n = c + 1;
   while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
   return s + (r + 1);
+}
+
+/* Localiza o CNPJ do cliente na parte de cima da aba (acima do cabeçalho de produtos).
+   1) Procura um rótulo "CNPJ" em qualquer grafia (CNPJ, C.N.P.J., CNPJ/CPF, CPF/CNPJ,
+      "CNPJ do cliente"...) e lê o valor na mesma célula, à direita (até 6 colunas,
+      por causa de células mescladas) ou abaixo.
+   2) Sem rótulo, aceita qualquer célula acima do cabeçalho cujos dígitos formem
+      um CNPJ válido.
+   Devolve { valor, cnpj, celula } — cnpj vazio quando há rótulo mas o número é inválido. */
+function localizarCnpj_(linhas, limite) {
+  const fim = Math.min(linhas.length, Math.max(limite, 1), 40);
+  const reRotulo = /\bc\.?\s?n\.?\s?p\.?\s?j\b/;
+  let invalido = null;
+  for (let r = 0; r < fim; r++) {
+    const linha = linhas[r] || [];
+    for (let c = 0; c < linha.length; c++) {
+      const bruto = textoCelula_(linha[c]);
+      if (!bruto || !reRotulo.test(normalizar_(bruto))) continue;
+      const proprio = extrairCnpj_(bruto);
+      if (proprio) return { valor: bruto, cnpj: proprio, celula: ref_(r, c) };
+      const vizinhos = [];
+      for (let k = 1; k <= 6; k++) vizinhos.push([r, c + k]);
+      vizinhos.push([r + 1, c], [r + 2, c], [r + 1, c + 1]);
+      for (let i = 0; i < vizinhos.length; i++) {
+        const lr = linhas[vizinhos[i][0]] || [];
+        const val = textoCelula_(lr[vizinhos[i][1]]);
+        if (!val) continue;
+        const d = extrairCnpj_(val);
+        if (d) return { valor: val, cnpj: d, celula: ref_(vizinhos[i][0], vizinhos[i][1]) };
+        if (!invalido && val.replace(/\D/g, '').length >= 11)
+          invalido = { valor: val, cnpj: '', celula: ref_(vizinhos[i][0], vizinhos[i][1]) };
+      }
+    }
+  }
+  for (let r = 0; r < fim; r++) {
+    const linha = linhas[r] || [];
+    for (let c = 0; c < linha.length; c++) {
+      const bruto = textoCelula_(linha[c]);
+      const d = bruto ? extrairCnpj_(bruto) : '';
+      if (d) return { valor: bruto, cnpj: d, celula: ref_(r, c) };
+    }
+  }
+  return invalido;
 }
 
 function localizarCabecalho_(linhas) {
@@ -292,8 +350,8 @@ function montarBase(abas) {
       return !/^(nome da empresa|nome do cliente|razao social|cliente|empresa)\s*:?$/.test(t) &&
         !/^cnpj\b/.test(t) && !/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$/.test(t);
     });
-    const cnpjInfo = procurarRotulo_(linhas, /^cnpj\b/, function (v) { return v.replace(/\D/g, '').length >= 11; });
     const cab = localizarCabecalho_(linhas);
+    const cnpjInfo = localizarCnpj_(linhas, cab ? cab.linha : Math.min(linhas.length, 40));
 
     if (!nomeInfo && !cnpjInfo && !cab) {
       avisos.push('Aba "' + aba.nome + '" ignorada: não tem identificação de cliente nem tabela de produtos' +
@@ -304,10 +362,10 @@ function montarBase(abas) {
     const problemas = [];
     const nome = nomeInfo ? nomeInfo.valor : '';
     const cnpjTexto = cnpjInfo ? cnpjInfo.valor : '';
-    const cnpj = cnpjTexto.replace(/\D/g, '');
+    const cnpj = cnpjInfo ? cnpjInfo.cnpj : '';
     if (!nome) problemas.push('Nome do cliente não encontrado na aba.');
-    if (!cnpj) problemas.push('CNPJ não encontrado na aba.');
-    else if (!cnpjValido(cnpj)) problemas.push('CNPJ da aba é inválido (' + cnpjTexto + ').');
+    if (!cnpjInfo) problemas.push('CNPJ não encontrado na aba.');
+    else if (!cnpj) problemas.push('CNPJ da aba é inválido (' + cnpjTexto + ', célula ' + cnpjInfo.celula + ').');
     if (aba.oculta) problemas.push('A aba está oculta na planilha.');
 
     const produtos = [];

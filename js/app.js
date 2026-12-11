@@ -48,6 +48,17 @@ function formatarCnpj(d) {
   return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d;
 }
 
+/* Pontuação progressiva do CNPJ enquanto se digita: 12345678000190 → 12.345.678/0001-90. */
+function mascararCnpj(valor) {
+  const d = somenteDigitos(valor).slice(0, 14);
+  let s = d.slice(0, 2);
+  if (d.length > 2) s += '.' + d.slice(2, 5);
+  if (d.length > 5) s += '.' + d.slice(5, 8);
+  if (d.length > 8) s += '/' + d.slice(8, 12);
+  if (d.length > 12) s += '-' + d.slice(12, 14);
+  return s;
+}
+
 function eanValido(d) {
   if (!/^(\d{8}|\d{13})$/.test(d)) return false;
   const a = d.split('').map(Number);
@@ -1180,12 +1191,25 @@ function iniciar() {
       if (mudou) renderizar();
     }, 350);
   };
-  $('in-cnpj').addEventListener('input', aoDigitar);
-  $('in-nome').addEventListener('input', aoDigitar);
-  $('in-cnpj').addEventListener('blur', () => {
-    const d = somenteDigitos($('in-cnpj').value);
-    if (d.length === 14) $('in-cnpj').value = formatarCnpj(d);
+  // Máscara do CNPJ: aceita o número digitado ou colado com ou sem pontuação
+  // e coloca os pontos, a barra e o traço sozinha. Só os dígitos contam na busca.
+  $('in-cnpj').addEventListener('input', () => {
+    const campo = $('in-cnpj');
+    const pos = campo.selectionStart == null ? campo.value.length : campo.selectionStart;
+    const digitosAntes = somenteDigitos(campo.value.slice(0, pos)).length;
+    const mascarado = mascararCnpj(campo.value);
+    if (mascarado !== campo.value) {
+      campo.value = mascarado;
+      let novaPos = 0, vistos = 0;
+      while (novaPos < mascarado.length && vistos < digitosAntes) {
+        if (/\d/.test(mascarado[novaPos])) vistos++;
+        novaPos++;
+      }
+      try { campo.setSelectionRange(novaPos, novaPos); } catch (e) { /* campo sem seleção */ }
+    }
+    aoDigitar();
   });
+  $('in-nome').addEventListener('input', aoDigitar);
   $('in-pedido').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) interpretar(); });
   $('in-pedido').addEventListener('input', atualizarBotaoInterpretar);
   $('btn-codigo').addEventListener('click', adicionarPorCodigo);
