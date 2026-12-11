@@ -316,6 +316,13 @@ function interpretarPedido(texto, cliente) {
     if (!linha) return;
     const n = normalizarTexto(linha);
 
+    // Linha com código de barras cadastrado na aba do cliente: o produto vem direto do código.
+    const porCodigo = buscarCodigoNaLinha(linha, cliente.produtos);
+    if (porCodigo) {
+      itens.push(criarItemPorCodigo(idx, bruta, linha, porCodigo));
+      return;
+    }
+
     const cnpjs = linha.match(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g);
     if (cnpjs || /^cnpj\b/.test(n)) {
       (cnpjs || []).forEach(c => info.cnpjsNoTexto.push(somenteDigitos(c)));
@@ -362,6 +369,49 @@ function interpretarPedido(texto, cliente) {
   return { itens, info, ignoradas };
 }
 
+/* ============ CÓDIGO DE BARRAS ============
+   Usa somente os códigos que já vêm da coluna "Código de Barras" da aba do cliente.
+   Compara sem os zeros à esquerda (um leitor pode entregar o UPC de 12 dígitos
+   de um produto cadastrado com 13). */
+const semZerosEsquerda = d => String(d || '').replace(/^0+/, '');
+const codigoDoProduto = p => p.ean || somenteDigitos(p.eanOriginal);
+
+function produtosPorCodigo(produtos, digitos) {
+  const alvo = semZerosEsquerda(digitos);
+  if (!alvo) return [];
+  return produtos.filter(p =>
+    semZerosEsquerda(p.ean) === alvo || semZerosEsquerda(somenteDigitos(p.eanOriginal)) === alvo);
+}
+
+/* Procura na linha um número de 8 a 14 dígitos que seja código de barras de um produto da aba. */
+function buscarCodigoNaLinha(linha, produtos) {
+  const numeros = (linha.match(/\d+/g) || []).filter(d => d.length >= 8 && d.length <= 14);
+  for (const codigo of numeros) {
+    const achados = produtosPorCodigo(produtos, codigo);
+    if (achados.length) return { codigo, produtos: achados };
+  }
+  return null;
+}
+
+function criarItemPorCodigo(idx, bruta, linha, achado) {
+  const { qtd, resto } = extrairQuantidade(linha);
+  const unico = achado.produtos.length === 1 ? achado.produtos[0] : null;
+  return {
+    id: 'i' + idx,
+    linha: idx + 1,
+    original: bruta.trim(),
+    textoProduto: resto,
+    qtd,
+    qtdOriginal: qtd,
+    precoNoTexto: /r\$/i.test(resto) ? ultimoValorEmReais(resto) : null,
+    produto: unico,
+    modo: unico ? 'auto' : null,
+    motivoBusca: unico ? '' : `O código de barras ${achado.codigo} aparece em ${achado.produtos.length} produtos da aba do cliente. Escolha o correto.`,
+    candidatos: unico ? [] : achado.produtos.map(p => ({ prod: p, nivel: 'total', obs: [] })),
+    removido: false
+  };
+}
+
 /* ============ ESTADO DA APLICAÇÃO ============ */
 const estado = {
   base: null,
@@ -370,8 +420,22 @@ const estado = {
   itens: [],
   info: null,
   ignoradas: [],
-  interpretado: false
+  interpretado: false,
+  itensCodigo: [],     // itens adicionados pelo código de barras (não dependem do texto)
+  clienteCodigo: null,
+  // Pedido salvo (planilha de pedidos). pedidoId fica null até a 1ª gravação.
+  pedidoId: null,
+  numero: null,           // nº sequencial (000001…), definido na 1ª gravação
+  idPendente: null,       // ID gerado para a 1ª gravação; reaproveitado se ela precisar ser repetida
+  versao: null,           // versão do pedido aberta/gravada (controle contra sobrescrever)
+  assinaturaSalva: null,  // conteúdo do último salvamento; diferente do atual = alterações não salvas
+  salvando: false,
+  msgSalvar: null         // { tipo, html, assinatura }
 };
+
+/* Itens do texto interpretado + itens adicionados pelo código de barras. */
+const todosItens = () => estado.itens.concat(estado.itensCodigo);
+const haPedido = () => estado.interpretado || estado.itensCodigo.length > 0;
 
 const $ = id => document.getElementById(id);
 
@@ -400,7 +464,8 @@ function prepararBase(base) {
 function atualizarBotoesBase() {
   const fonte = window.AmipetFonte;
   const logado = !!(fonte && fonte.configurado && fonte.logado());
-  $('btn-entrar').hidden = !(fonte && fonte.configurado) || logado;
+  const faltaPermissaoPedidos = logado && window.AmipetPedidos && AmipetPedidos.configurado() && !fonte.podeGravarPlanilhas();
+  $('btn-entrar').hidden = !(fonte && fonte.configurado) || (logado && !faltaPermissaoPedidos);
   $('btn-recarregar').hidden = !logado && !(window.google && google.script && google.script.run);
 }
 
@@ -417,7 +482,7 @@ function aplicarBase(resp) {
   definirStatusBase('ok', `Planilha carregada: ${qtd} cliente(s)`,
     `${resp.arquivo ? resp.arquivo.nome + ' · lido de: ' + (resp.arquivo.fonte || resp.arquivo.tipo) + ' · arquivo alterado em ' + atualizado : ''}` +
     (resp.avisos && resp.avisos.length ? '\n' + resp.avisos.join('\n') : ''));
-  $('btn-interpretar').disabled = false;
+  atualizarBotaoInterpretar();
   identificarCliente(false);
 }
 
@@ -448,7 +513,16 @@ function carregarBase(forcar) {
 }
 
 function entrarGoogle() {
-  window.AmipetFonte.entrar().then(() => carregarBase(true), falhaBase);
+  window.AmipetFonte.entrar().then(() => {
+    carregarBase(true);
+    if (!$('consulta').hidden) carregarConsulta();
+    renderizar();
+  }, falhaBase);
+}
+
+/* "Interpretar pedido" só fica disponível com a planilha carregada e texto colado. */
+function atualizarBotaoInterpretar() {
+  $('btn-interpretar').disabled = !estado.base || !$('in-pedido').value.trim();
 }
 
 /* ============ IDENTIFICAÇÃO DO CLIENTE ============ */
@@ -563,52 +637,196 @@ function interpretar() {
   estado.ignoradas = r.ignoradas;
   estado.interpretado = true;
   estado.emitidoEm = new Date();
+  const dataTexto = dataDoTexto(r.info.data);
+  if (dataTexto) $('in-data').value = dataTexto;
   renderizar();
   $('painel-conferencia').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/* ============ ADICIONAR PELO CÓDIGO DE BARRAS (PASSO 1) ============
+   Independe do texto do WhatsApp: o item vai direto para a conferência (passo 2)
+   e continua lá mesmo que o texto seja interpretado de novo.
+   O leitor funciona como teclado: digita os números e tecla Enter; o cursor passa
+   para a quantidade, e Enter na quantidade (ou o botão "Adicionar") inclui o item. */
+let produtoCodigo = null;   // produto localizado pelo código atual, aguardando a quantidade
+let seqCodigo = 0;
+
+function mostrarStatusCodigo(tipo, html) {
+  const box = $('codigo-status');
+  box.className = 'cliente-status' + (tipo ? ' ' + tipo : '');
+  box.innerHTML = html;
+}
+
+/* Localiza o produto do código digitado na aba do cliente. Devolve o produto ou null (com mensagem). */
+function localizarPorCodigo() {
+  const campo = $('in-codigo');
+  const digitado = campo.value.trim();
+  const codigo = somenteDigitos(digitado);
+  produtoCodigo = null;
+  const falhar = html => { mostrarStatusCodigo('erro', html); campo.focus(); campo.select(); return null; };
+
+  if (!digitado) return falhar('Digite ou leia um código de barras.');
+  if (/[^\d\s.\-]/.test(digitado)) return falhar('O código de barras deve ter apenas números.');
+  if (codigo.length < 8 || codigo.length > 14) return falhar(`O código informado tem ${codigo.length} dígito(s). Códigos de barras têm de 8 a 14 dígitos.`);
+  if (!estado.base) return falhar('A planilha de preços ainda não foi carregada.');
+  const cliente = estado.cliente || identificarCliente(true);
+  if (!cliente) return falhar('Identifique o cliente (CNPJ ou nome) antes de adicionar produtos: os produtos e preços vêm da aba dele.');
+
+  const achados = produtosPorCodigo(cliente.produtos, codigo);
+  if (!achados.length) {
+    return falhar(`Nenhum produto com o código de barras <strong>${escapeHtml(codigo)}</strong> na aba <strong>"${escapeHtml(cliente.aba)}"</strong>. Nada foi adicionado. Confira o código ou busque o produto pelo nome no passo 2.`);
+  }
+  if (achados.length > 1) {
+    return falhar(`O código de barras <strong>${escapeHtml(codigo)}</strong> aparece em ${achados.length} produtos da aba <strong>"${escapeHtml(cliente.aba)}"</strong> ` +
+      `(${achados.map(p => escapeHtml(p.descricao)).join('; ')}). Nada foi adicionado. Corrija a planilha ou informe o produto pelo texto.`);
+  }
+  produtoCodigo = achados[0];
+  return produtoCodigo;
+}
+
+/* Enter no campo do código: localiza o produto e leva o cursor para a quantidade. */
+function confirmarCodigo() {
+  const prod = localizarPorCodigo();
+  if (!prod) return;
+  mostrarStatusCodigo('ok', `<span class="rot">Produto encontrado</span><strong>${escapeHtml(prod.descricao)}</strong>` +
+    `<span>PLU ${escapeHtml(prod.plu || '—')} · ${prod.preco > 0 ? formatarReais(prod.preco) : 'sem preço na planilha'} · informe a quantidade e clique em “Adicionar”.</span>`);
+  const q = $('in-codigo-qtd');
+  q.focus();
+  q.select();
+}
+
+function novoItemCodigo(prod, qtd) {
+  const codigo = codigoDoProduto(prod);
+  return {
+    id: 'c' + (++seqCodigo),
+    linha: null,
+    codigo,
+    original: `cód. barras ${codigo}`,
+    textoProduto: prod.descricao,
+    qtd,
+    qtdOriginal: qtd,
+    precoNoTexto: null,
+    produto: prod,
+    modo: 'codigo',
+    motivoBusca: '',
+    candidatos: [],
+    removido: false
+  };
+}
+
+/* Depois de incluir (ou somar): limpa os campos e volta o cursor para o próximo código. */
+function concluirCodigo(titulo, prod, detalhe) {
+  $('in-codigo').value = '';
+  $('in-codigo-qtd').value = '1';
+  produtoCodigo = null;
+  estado.clienteCodigo = estado.cliente ? estado.cliente.id : null;
+  if (!estado.emitidoEm) estado.emitidoEm = new Date();
+  renderizar();
+  mostrarStatusCodigo('ok', `<span class="rot">${titulo}</span><strong>${escapeHtml(prod.descricao)}</strong><span>${detalhe} · já aparece na conferência (passo 2).</span>`);
+  $('in-codigo').focus();
+}
+
+/* Botão "Adicionar" (ou Enter na quantidade). */
+function adicionarPorCodigo() {
+  const naAba = produtoCodigo && estado.cliente && estado.cliente.produtos.includes(produtoCodigo);
+  const prod = naAba ? produtoCodigo : localizarPorCodigo();
+  if (!prod) return;
+  const inQtd = $('in-codigo-qtd');
+  const txtQtd = inQtd.value.trim();
+  const qtd = parseInt(txtQtd, 10);
+  if (!/^\d+$/.test(txtQtd) || qtd < 1 || qtd > 9999) {
+    mostrarStatusCodigo('erro', `Informe uma quantidade inteira maior que zero para <strong>${escapeHtml(prod.descricao)}</strong>.`);
+    inQtd.focus();
+    inQtd.select();
+    return;
+  }
+
+  // Produto já está no pedido: pergunta antes de somar.
+  const existente = todosItens().find(i => !i.removido && i.produto && i.produto.id === prod.id);
+  if (existente) {
+    const atual = Number.isInteger(existente.qtd) ? existente.qtd : 0;
+    mostrarStatusCodigo('aviso', `<span class="rot alerta">Produto já está no pedido</span><strong>${escapeHtml(prod.descricao)}</strong>` +
+      `<span>Esse produto já existe na conferência com quantidade ${atual || 'não definida'}. Gostaria de adicionar ${qtd} à quantidade existente?</span>` +
+      `<div class="acoes-aviso"><button type="button" class="btn-mini" id="btn-somar-codigo">Sim, somar ${qtd} (fica ${atual + qtd})</button>` +
+      `<button type="button" class="btn-mini" id="btn-cancelar-codigo">Não, cancelar</button></div>`);
+    $('btn-somar-codigo').addEventListener('click', () => {
+      existente.qtd = atual + qtd;
+      concluirCodigo('Quantidade somada', prod, `Quantidade agora: ${existente.qtd}`);
+    });
+    $('btn-cancelar-codigo').addEventListener('click', () => {
+      $('in-codigo').value = '';
+      $('in-codigo-qtd').value = '1';
+      produtoCodigo = null;
+      mostrarStatusCodigo('', 'Nada foi alterado.');
+      $('in-codigo').focus();
+    });
+    $('btn-somar-codigo').focus();
+    return;
+  }
+
+  estado.itensCodigo.push(novoItemCodigo(prod, qtd));
+  concluirCodigo('Produto adicionado', prod, `Quantidade: ${qtd}`);
+}
+
 /* ============ CÁLCULO E PENDÊNCIAS ============ */
+/* Valor unitário usado no cálculo: o digitado no passo 2 ou, sem ele, o da planilha. */
+function precoDoItem(item) {
+  if (item.precoManual > 0) return item.precoManual;
+  return item.produto && item.produto.preco > 0 ? item.produto.preco : null;
+}
+
+const formatarValor = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 function avaliarItem(item) {
   const pend = [];
   const avisos = [];
   if (!Number.isInteger(item.qtd) || item.qtd < 1) pend.push(item.qtd === null ? 'Quantidade não identificada no texto.' : 'Quantidade inválida.');
   const p = item.produto;
+  const preco = precoDoItem(item);
   if (!p) {
     pend.push(item.motivoBusca || 'Produto não selecionado.');
   } else {
-    if (!(p.preco > 0)) pend.push(`Produto sem preço válido na aba do cliente (valor na planilha: ${p.precoTexto && p.precoTexto !== '0' ? '"' + p.precoTexto + '"' : 'vazio ou zero'}).`);
+    if (item.precoInvalido) pend.push(`Valor unitário inválido ("${item.precoInvalido}"). Digite um valor maior que zero, por exemplo 152,90.`);
+    else if (!(preco > 0)) pend.push(`Produto sem preço válido na aba do cliente (valor na planilha: ${p.precoTexto && p.precoTexto !== '0' ? '"' + p.precoTexto + '"' : 'vazio ou zero'}). Informe o valor no campo “Valor unit.”.`);
     if (!p.plu) pend.push('Código PLU ausente na planilha.');
     if (p.eanProblema) avisos.push(p.eanProblema + ' — revisão administrativa.');
-    if (item.precoNoTexto !== null && p.preco > 0 && Math.abs(item.precoNoTexto - p.preco) > 0.005 &&
-        Math.abs(item.precoNoTexto - p.preco * (item.qtd || 0)) > 0.005) {
-      avisos.push(`Valor citado no texto (${formatarReais(item.precoNoTexto)}) difere do preço da planilha.`);
+    if (item.avisoExtra) avisos.push(item.avisoExtra);
+    if (item.precoManual > 0) {
+      avisos.push(p.preco > 0
+        ? `Valor alterado manualmente para ${formatarReais(item.precoManual)} (planilha: ${formatarReais(p.preco)}).`
+        : `Valor informado manualmente: ${formatarReais(item.precoManual)} (sem preço na planilha).`);
+    }
+    if (item.precoNoTexto !== null && preco > 0 && Math.abs(item.precoNoTexto - preco) > 0.005 &&
+        Math.abs(item.precoNoTexto - preco * (item.qtd || 0)) > 0.005) {
+      avisos.push(`Valor citado no texto (${formatarReais(item.precoNoTexto)}) difere do preço ${item.precoManual > 0 ? 'informado' : 'da planilha'}.`);
     }
   }
-  const subtotal = !pend.length ? Math.round(item.qtd * p.preco * 100) / 100 : null;
+  const subtotal = !pend.length ? Math.round(item.qtd * preco * 100) / 100 : null;
   return { pend, avisos, subtotal };
 }
 
 function calcularPedido() {
-  const ativos = estado.itens.filter(i => !i.removido);
+  const ativos = todosItens().filter(i => !i.removido);
   ativos.forEach(i => { i.avaliacao = avaliarItem(i); });
 
-  // Agrupa somente linhas confirmadas do MESMO produto (mesma linha da mesma aba).
+  // Agrupa somente linhas confirmadas do MESMO produto (mesma linha da mesma aba) e com o mesmo valor unitário.
   const linhas = [];
   const porProduto = {};
   ativos.forEach(i => {
+    const preco = precoDoItem(i);
     if (!i.avaliacao.pend.length) {
-      const chave = i.produto.id;
+      const chave = i.produto.id + '|' + preco;
       if (porProduto[chave]) {
         const g = porProduto[chave];
         g.qtd += i.qtd;
         g.origens.push(i);
-        g.subtotal = Math.round(g.qtd * i.produto.preco * 100) / 100;
+        g.subtotal = Math.round(g.qtd * preco * 100) / 100;
         return;
       }
-      porProduto[chave] = { produto: i.produto, qtd: i.qtd, origens: [i], subtotal: i.avaliacao.subtotal, pend: [], avisos: i.avaliacao.avisos };
+      porProduto[chave] = { produto: i.produto, preco, qtd: i.qtd, origens: [i], subtotal: i.avaliacao.subtotal, pend: [], avisos: i.avaliacao.avisos };
       linhas.push(porProduto[chave]);
     } else {
-      linhas.push({ produto: i.produto, qtd: i.qtd, origens: [i], subtotal: null, pend: i.avaliacao.pend, avisos: i.avaliacao.avisos });
+      linhas.push({ produto: i.produto, preco, qtd: i.qtd, origens: [i], subtotal: null, pend: i.avaliacao.pend, avisos: i.avaliacao.avisos });
     }
   });
 
@@ -636,6 +854,10 @@ function calcularPedido() {
 /* ============ RENDERIZAÇÃO: CONFERÊNCIA ============ */
 function htmlProdutoResumo(p) {
   if (!p) return '';
+  if (p.doPedidoSalvo) {
+    return `<strong>${escapeHtml(p.descricao)}</strong>
+    <span class="meta">PLU ${escapeHtml(p.plu || '—')} · EAN ${escapeHtml(p.ean || '—')} · <em class="txt-pend">não está mais na aba do cliente (dados do pedido salvo)</em></span>`;
+  }
   return `<strong>${escapeHtml(p.descricao)}</strong>
     <span class="meta">PLU ${escapeHtml(p.plu || '—')} · EAN ${escapeHtml(p.ean || p.eanOriginal || '—')} · ${p.preco > 0 ? formatarReais(p.preco) : '<em class="txt-pend">sem preço</em>'} · linha ${p.linha} da aba</span>`;
 }
@@ -644,34 +866,38 @@ function renderizarConferencia(calc) {
   const lista = $('lista-itens');
   lista.innerHTML = '';
   const resumo = $('resumo-conferencia');
-  if (!estado.interpretado) {
-    // O passo 2 fica sempre visível; antes de interpretar, mostra só uma orientação.
+  if (!haPedido()) {
+    // O passo 2 fica sempre visível; antes de haver itens, mostra só uma orientação.
     resumo.className = 'resumo-conferencia vazio';
-    resumo.textContent = 'Os itens aparecem aqui depois de interpretar o pedido.';
+    resumo.textContent = 'Os itens aparecem aqui depois de interpretar o pedido ou adicionar produtos pelo código de barras.';
     $('linhas-ignoradas').innerHTML = '';
     return;
   }
-  const pendentes = estado.itens.filter(i => !i.removido && i.avaliacao && i.avaliacao.pend.length).length;
+  const pendentes = todosItens().filter(i => !i.removido && i.avaliacao && i.avaliacao.pend.length).length;
   resumo.className = 'resumo-conferencia ' + (calc.bloqueado ? 'pendente' : 'ok');
   resumo.innerHTML = calc.bloqueado
-    ? `<strong>${pendentes} item(ns) aguardando conferência${calc.pendGerais.length ? ' e ' + calc.pendGerais.length + ' pendência(s) gerais' : ''}.</strong> Resolva-as para liberar a impressão final. A prévia pode ser impressa com aviso.`
-    : '<strong>Tudo conferido.</strong> Revise a prévia abaixo e clique em “Confirmar e imprimir / PDF”.';
+    ? `<strong>${pendentes} item(ns) aguardando conferência${calc.pendGerais.length ? ' e ' + calc.pendGerais.length + ' pendência(s) gerais' : ''}.</strong> Resolva-as para liberar o salvamento e a impressão.`
+    : '<strong>Tudo conferido.</strong> Revise a prévia abaixo, clique em “Salvar pedido” e depois em “Imprimir / PDF”.';
 
-  estado.itens.forEach(item => {
+  todosItens().forEach(item => {
     const av = item.avaliacao || { pend: [], avisos: [] };
     const card = document.createElement('div');
     const status = item.removido ? 'removido' : (av.pend.length ? 'pendente' : 'ok');
     card.className = 'item-card ' + status;
     const rotuloStatus = item.removido ? 'Removido' : av.pend.length ? 'Pendente de conferência' :
-      item.modo === 'manual' ? 'Conferido manualmente' : 'Identificado automaticamente';
+      item.modo === 'manual' ? 'Conferido manualmente' : item.modo === 'codigo' ? 'Adicionado pelo código de barras' :
+      item.modo === 'salvo' ? 'Do pedido salvo' : 'Identificado automaticamente';
     card.innerHTML = `
       <div class="item-topo">
         <span class="chip ${status}">${rotuloStatus}</span>
-        <span class="original" title="Texto original colado">Linha ${item.linha}: “${escapeHtml(item.original)}”</span>
+        <span class="original" title="${item.linha ? 'Texto original colado' : item.modo === 'salvo' ? 'Item carregado do pedido salvo' : 'Lido pelo código de barras'}">${item.linha ? `Linha ${item.linha}: “${escapeHtml(item.original)}”` : item.modo === 'salvo' ? 'Item do pedido salvo' : `Código de barras ${escapeHtml(item.codigo)}`}</span>
       </div>
       <div class="item-corpo">
         <label class="campo-qtd">Qtd
           <input type="number" min="1" step="1" inputmode="numeric" value="${item.qtd === null ? '' : item.qtd}" ${item.removido ? 'disabled' : ''}>
+        </label>
+        <label class="campo-qtd">Valor unit. (R$)
+          <input type="text" class="in-preco" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${item.precoInvalido ? escapeHtml(item.precoInvalido) : (precoDoItem(item) > 0 ? formatarValor(precoDoItem(item)) : '')}" ${item.removido ? 'disabled' : ''}>
         </label>
         <div class="item-produto">${item.produto ? htmlProdutoResumo(item.produto) : '<em class="txt-pend">Nenhum produto selecionado</em>'}</div>
         <div class="item-acoes">
@@ -695,7 +921,29 @@ function renderizarConferencia(calc) {
       item.qtd = isNaN(v) ? null : v;
       renderizar();
     });
-    card.querySelector('.act-remover').addEventListener('click', () => { item.removido = !item.removido; renderizar(); });
+    const inPreco = card.querySelector('.in-preco');
+    inPreco.addEventListener('change', () => {
+      const txt = inPreco.value.trim();
+      const v = parsePreco(txt);
+      item.precoInvalido = null;
+      item.precoManual = null;
+      if (!txt) {
+        // Campo vazio: volta a usar o preço da planilha (se houver).
+      } else if (!/^(r\$)?\s*[\d.,]+$/i.test(txt) || isNaN(v)) {
+        item.precoInvalido = txt;
+      } else {
+        const valor = Math.round(v * 100) / 100;
+        const daPlanilha = item.produto && item.produto.preco > 0 ? item.produto.preco : null;
+        if (daPlanilha === null || Math.abs(valor - daPlanilha) > 0.005) item.precoManual = valor;
+      }
+      renderizar();
+    });
+    // "Remover" tira o item da conferência de vez; para voltar, é só adicioná-lo de novo.
+    card.querySelector('.act-remover').addEventListener('click', () => {
+      estado.itens = estado.itens.filter(i => i !== item);
+      estado.itensCodigo = estado.itensCodigo.filter(i => i !== item);
+      renderizar();
+    });
     const btTrocar = card.querySelector('.act-trocar');
     if (btTrocar) btTrocar.addEventListener('click', () => { item.mostrarEscolha = !item.mostrarEscolha; renderizar(); });
 
@@ -717,7 +965,7 @@ function renderizarConferencia(calc) {
   const ign = $('linhas-ignoradas');
   const info = estado.info || {};
   const extras = [];
-  if (info.numero) extras.push(`Nº do pedido no texto: <strong>${escapeHtml(info.numero)}</strong>`);
+  if (info.numero) extras.push(`Nº citado no texto do cliente: <strong>${escapeHtml(info.numero)}</strong>`);
   if (info.data) extras.push(`Data no texto: <strong>${escapeHtml(info.data)}</strong>`);
   if (info.totalInformado !== null && info.totalInformado !== undefined) extras.push(`Total informado no texto: <strong>${formatarReais(info.totalInformado)}</strong>`);
   ign.innerHTML = (extras.length ? `<p>${extras.join(' · ')}</p>` : '') +
@@ -725,6 +973,8 @@ function renderizarConferencia(calc) {
 }
 
 function selecionarProduto(item, prod) {
+  // O valor digitado era do produto anterior; ao trocar de produto, volta ao preço da planilha.
+  if (item.produto && item.produto.id !== prod.id) { item.precoManual = null; item.precoInvalido = null; }
   item.produto = prod;
   item.modo = 'manual';
   item.mostrarEscolha = false;
@@ -766,21 +1016,23 @@ function ligarBuscaManual(input, lista, aoEscolher) {
 /* ============ RENDERIZAÇÃO: DOCUMENTO (PRÉVIA = IMPRESSÃO) ============ */
 function renderizarDocumento(calc) {
   const doc = $('documento');
-  if (!estado.interpretado || !estado.cliente) {
-    doc.innerHTML = '<p class="doc-vazio">A prévia do pedido aparece aqui depois de interpretar o texto.</p>';
+  if (!haPedido() || !estado.cliente) {
+    doc.innerHTML = '<p class="doc-vazio">A prévia do pedido aparece aqui depois de interpretar o texto ou adicionar produtos pelo código de barras.</p>';
     doc.classList.add('vazio');
     document.body.classList.remove('pedido-pendente');
     return;
   }
   doc.classList.remove('vazio');
+  const naoSalvo = !calc.bloqueado && !pedidoSalvoAtual(calc);
   document.body.classList.toggle('pedido-pendente', calc.bloqueado);
   const c = estado.cliente;
   const info = estado.info || {};
+  const numero = numeroDoPedido();
+  const dataPedido = $('in-data').value;
   const emitido = estado.emitidoEm || new Date();
 
   const linhasHtml = calc.linhas.map(l => {
     const p = l.produto;
-    const origem = l.origens.map(o => `“${escapeHtml(o.original)}”`).join(' + ');
     const pend = l.pend.length;
     const variacao = p ? descreverVariacao(p) : '';
     const codigo = p && p.ean
@@ -791,12 +1043,10 @@ function renderizarDocumento(calc) {
       <td class="c-plu">${p ? escapeHtml(p.plu || '—') : '—'}</td>
       <td class="c-desc">
         <strong>${p ? escapeHtml(p.descricao) : 'PRODUTO NÃO IDENTIFICADO'}</strong>
-        <span class="orig">Pedido: ${origem}${l.origens.length > 1 ? ' (linhas agrupadas)' : ''}</span>
         ${pend ? `<span class="pend-txt">PENDENTE: ${escapeHtml(l.pend.join(' '))}</span>` : ''}
-        ${l.avisos.length ? `<span class="aviso-txt">${escapeHtml(l.avisos.join(' '))}</span>` : ''}
       </td>
       <td class="c-var">${escapeHtml(variacao) || '—'}</td>
-      <td class="c-num">${p && p.preco > 0 ? formatarReais(p.preco) : '—'}</td>
+      <td class="c-num">${p && l.preco > 0 ? formatarReais(l.preco) : '—'}</td>
       <td class="c-num">${l.subtotal !== null ? formatarReais(l.subtotal) : '<span class="pend-txt">fora do total</span>'}</td>
       <td class="c-ean">${codigo}</td>
     </tr>`;
@@ -804,28 +1054,25 @@ function renderizarDocumento(calc) {
 
   const pendencias = [...calc.pendGerais];
   calc.linhas.forEach(l => {
-    if (l.pend.length) pendencias.push(`Linha ${l.origens.map(o => o.linha).join(', ')} (“${l.origens[0].original}”): ${l.pend.join(' ')}`);
+    if (l.pend.length) pendencias.push(`${l.origens.map(o => (o.linha ? 'Linha ' + o.linha : 'Código de barras ' + o.codigo)).join(', ')} (“${l.origens[0].original}”): ${l.pend.join(' ')}`);
   });
-  const avisos = [...calc.avisosGerais];
-  calc.linhas.forEach(l => { if (!l.pend.length && l.avisos.length) avisos.push(`${l.produto.descricao}: ${l.avisos.join(' ')}`); });
 
   doc.innerHTML = `
     ${calc.bloqueado ? '<div class="faixa-pendente">PRÉVIA — PEDIDO AGUARDANDO CONFERÊNCIA (não finalizado)</div><div class="marca-dagua" aria-hidden="true">AGUARDANDO CONFERÊNCIA</div>' : ''}
+    ${naoSalvo ? `<div class="faixa-pendente">PRÉVIA — ${estado.pedidoId ? 'ALTERAÇÕES AINDA NÃO SALVAS' : 'PEDIDO AINDA NÃO SALVO'}</div>` : ''}
     <header class="doc-cab">
       <div class="doc-marca">
         ${LOGO_URL ? `<img src="${LOGO_URL}" alt="Amipet" class="doc-logo">` : '<span class="doc-logo-texto">amipet</span>'}
-        <span class="doc-titulo">Pedido de venda — atacado</span>
       </div>
       <div class="doc-ident">
-        <div><span class="rot">Pedido</span>${info.numero ? escapeHtml(info.numero) : 'não informado no texto'}</div>
-        <div><span class="rot">Data do pedido</span>${info.data ? escapeHtml(info.data) : 'não informada'}</div>
+        <div><span class="rot">Pedido nº</span>${numero ? escapeHtml(numero) : 'gerado ao salvar'}</div>
+        <div><span class="rot">Data do pedido</span>${dataPedido ? escapeHtml(formatarDataIso(dataPedido)) : 'não informada'}</div>
         <div><span class="rot">Emitido em</span>${emitido.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
       </div>
     </header>
     <section class="doc-cliente">
       <div><span class="rot">Cliente</span><strong>${escapeHtml(c.nome || '(nome não encontrado na aba)')}</strong></div>
       <div><span class="rot">CNPJ</span><strong>${escapeHtml(formatarCnpj(c.cnpj) || 'não encontrado')}</strong></div>
-      <div><span class="rot">Tabela de preços</span>aba “${escapeHtml(c.aba)}”</div>
     </section>
     <table class="doc-tabela">
       <thead><tr>
@@ -835,56 +1082,84 @@ function renderizarDocumento(calc) {
       <tbody>${linhasHtml || '<tr><td colspan="7" class="doc-vazio">Nenhum item.</td></tr>'}</tbody>
     </table>
     <section class="doc-totais">
-      <div class="total-linha"><span>Total do pedido (itens com preço confirmado)</span><strong>${formatarReais(calc.total)}</strong></div>
+      <div class="total-linha"><span>Valor total:</span><strong>${formatarReais(calc.total)}</strong></div>
       ${info.totalInformado !== null && info.totalInformado !== undefined ? `<div class="total-info ${Math.abs(calc.diferencaTotal) >= 0.01 ? 'diverge' : ''}">Total informado no texto: ${formatarReais(info.totalInformado)} ${Math.abs(calc.diferencaTotal) >= 0.01 ? `— diferença de ${formatarReais(Math.abs(calc.diferencaTotal))}` : '— confere com a planilha'}</div>` : ''}
     </section>
     ${pendencias.length ? `<section class="doc-pendencias"><h4>Pendências para conferência administrativa</h4><ul>${pendencias.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></section>` : ''}
-    ${avisos.length ? `<section class="doc-avisos"><h4>Avisos</h4><ul>${avisos.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></section>` : ''}
-    <footer class="doc-rodape">Preços da aba “${escapeHtml(c.aba)}” da planilha${estado.base && estado.base.arquivo ? ' “' + escapeHtml(estado.base.arquivo.nome) + '”, alterada em ' + new Date(estado.base.arquivo.atualizadoEm).toLocaleString('pt-BR') : ''}.</footer>`;
+`;
 }
 
 /* Logo do PDF (cópia em assets/images). Vazio = nome em texto. */
 const LOGO_URL = 'assets/images/amipet-logo.png';
 
 function renderizar() {
-  const calc = estado.interpretado ? calcularPedido() : null;
+  const calc = haPedido() ? calcularPedido() : null;
   renderizarConferencia(calc || { bloqueado: true, pendGerais: [] });
   renderizarDocumento(calc);
-  const pronto = !!(calc && !calc.bloqueado);
-  $('btn-imprimir').disabled = !pronto;
-  $('btn-imprimir-previa').disabled = !calc;
-  $('btn-imprimir').title = pronto ? '' : 'Disponível quando não houver pendências';
+  atualizarSalvarImprimir(calc);
 }
 
 /* ============ AÇÕES ============ */
-function imprimir(final) {
+/* Só imprime pedido sem pendências e já salvo exatamente como está na tela. */
+function imprimir() {
   const calc = calcularPedido();
-  if (final && calc.bloqueado) {
-    alert('Ainda existem pendências. Resolva-as ou use “Imprimir prévia (aguardando conferência)”.');
+  if (calc.bloqueado) {
+    alert('Ainda existem pendências. Resolva-as, salve o pedido e depois imprima.');
+    return;
+  }
+  if (!pedidoSalvoAtual(calc)) {
+    alert('Salve o pedido antes de imprimir.');
     return;
   }
   window.print();
 }
 
 function limpar() {
-  if (estado.interpretado && !confirm('Limpar o formulário e começar outro pedido?')) return;
+  if (haPedido() || estado.pedidoId) {
+    const pergunta = estado.pedidoId && temAlteracoesNaoSalvas()
+      ? 'Há alterações não salvas neste pedido. Descartá-las e começar outro pedido?'
+      : 'Limpar o formulário e começar outro pedido?';
+    if (!confirm(pergunta)) return;
+  }
+  resetarFormulario();
+  $('in-cnpj').focus();
+}
+
+function resetarFormulario() {
   $('in-cnpj').value = '';
   $('in-nome').value = '';
   $('in-pedido').value = '';
+  $('in-codigo').value = '';
+  $('in-codigo-qtd').value = '1';
+  produtoCodigo = null;
+  mostrarStatusCodigo('', '');
   estado.cliente = null;
   estado.itens = [];
+  estado.itensCodigo = [];
+  estado.clienteCodigo = null;
+  estado.emitidoEm = null;
   estado.info = null;
   estado.ignoradas = [];
   estado.interpretado = false;
+  estado.pedidoId = null;
+  estado.numero = null;
+  estado.idPendente = null;
+  estado.versao = null;
+  estado.assinaturaSalva = null;
+  estado.msgSalvar = null;
+  $('in-data').value = hojeIso();
   identificarCliente(false);
+  atualizarBotaoInterpretar();
   renderizar();
-  $('in-cnpj').focus();
 }
 
 function iniciar() {
   $('btn-interpretar').addEventListener('click', interpretar);
-  $('btn-imprimir').addEventListener('click', () => imprimir(true));
-  $('btn-imprimir-previa').addEventListener('click', () => imprimir(false));
+  $('btn-imprimir').addEventListener('click', imprimir);
+  $('btn-salvar').addEventListener('click', salvarPedido);
+  $('in-data').addEventListener('change', renderizar);
+  $('in-data').value = hojeIso();
+  iniciarConsulta();
   $('btn-limpar').addEventListener('click', limpar);
   $('btn-recarregar').addEventListener('click', () => carregarBase(true));
   $('btn-entrar').addEventListener('click', entrarGoogle);
@@ -893,7 +1168,16 @@ function iniciar() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       identificarCliente(false);
-      if (estado.interpretado) { estado.interpretado = false; estado.itens = []; renderizar(); }
+      let mudou = false;
+      if (estado.interpretado) { estado.interpretado = false; estado.itens = []; mudou = true; }
+      // Outro cliente identificado: os itens do código de barras eram da aba anterior.
+      if (estado.itensCodigo.length && estado.cliente && estado.cliente.id !== estado.clienteCodigo) {
+        estado.itensCodigo = [];
+        produtoCodigo = null;
+        mostrarStatusCodigo('aviso', 'O cliente mudou: os produtos adicionados pelo código de barras foram retirados, porque produtos e preços vêm da aba de cada cliente.');
+        mudou = true;
+      }
+      if (mudou) renderizar();
     }, 350);
   };
   $('in-cnpj').addEventListener('input', aoDigitar);
@@ -903,8 +1187,479 @@ function iniciar() {
     if (d.length === 14) $('in-cnpj').value = formatarCnpj(d);
   });
   $('in-pedido').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) interpretar(); });
+  $('in-pedido').addEventListener('input', atualizarBotaoInterpretar);
+  $('btn-codigo').addEventListener('click', adicionarPorCodigo);
+  $('in-codigo').addEventListener('input', () => { produtoCodigo = null; });
+  $('in-codigo').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); confirmarCodigo(); }
+  });
+  $('in-codigo-qtd').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); adicionarPorCodigo(); }
+  });
   renderizar();
   carregarBase(false);
+}
+
+/* ============ DATAS DO PEDIDO ============ */
+const pad2 = n => String(n).padStart(2, '0');
+function hojeIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+/* "11/12/26" ou "11/12/2026" (texto do WhatsApp) → "2026-12-11". Inválida → ''. */
+function dataDoTexto(txt) {
+  const m = String(txt || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!m) return '';
+  const ano = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const d = new Date(ano, Number(m[2]) - 1, Number(m[1]));
+  if (d.getFullYear() !== ano || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return '';
+  return `${ano}-${pad2(m[2])}-${pad2(m[1])}`;
+}
+const formatarDataIso = iso => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : (iso || ''));
+const formatarMomento = t => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t || '') ? `${formatarDataIso(t)} ${t.slice(11, 16)}` : (t || ''));
+const idCurto = id => String(id || '').slice(0, 8).toUpperCase();
+const numeroDoPedido = () => (estado.pedidoId ? estado.numero || '' : '');
+
+/* ============ SALVAR PEDIDO (planilha de pedidos) ============ */
+/* Itens no formato gravado: uma entrada por linha da prévia (já agrupada). */
+function itensParaSalvar(calc) {
+  return calc.linhas.map(l => {
+    const p = l.produto;
+    const tabela = p.preco > 0 ? p.preco : null;
+    return {
+      qtd: l.qtd,
+      plu: p.plu || '',
+      ean: p.ean || '',
+      descricao: p.descricao,
+      variacao: descreverVariacao(p),
+      preco: l.preco,
+      precoTabela: tabela,
+      precoAlterado: tabela === null || Math.abs(l.preco - tabela) > 0.005,
+      subtotal: l.subtotal
+    };
+  });
+}
+
+/* Resumo do conteúdo que importa para o pedido. Se mudar, é preciso salvar de novo. */
+function assinaturaDe(cliente, data, itens) {
+  return JSON.stringify({
+    cliente, data: data || '',
+    itens: itens.map(i => [i.qtd, i.plu || '', i.ean || '', i.descricao, Math.round(i.preco * 100)])
+  });
+}
+
+function assinaturaAtual(calc) {
+  if (!calc || calc.bloqueado || !estado.cliente) return null;
+  return assinaturaDe(estado.cliente.cnpj || estado.cliente.aba, $('in-data').value, itensParaSalvar(calc));
+}
+
+function pedidoSalvoAtual(calc) {
+  const a = assinaturaAtual(calc);
+  return !!(a && estado.pedidoId && estado.assinaturaSalva === a);
+}
+
+function temAlteracoesNaoSalvas() {
+  const calc = haPedido() ? calcularPedido() : null;
+  return !!estado.pedidoId && !pedidoSalvoAtual(calc);
+}
+
+function mostrarMsgSalvar(tipo, html) {
+  const box = $('salvar-status');
+  box.className = 'cliente-status ' + tipo;
+  box.innerHTML = html;
+}
+
+function atualizarSalvarImprimir(calc) {
+  const pedidos = window.AmipetPedidos;
+  const configurado = !!(pedidos && pedidos.configurado());
+  const assinatura = assinaturaAtual(calc);
+  const salvo = pedidoSalvoAtual(calc);
+  const semPendencia = !!(calc && !calc.bloqueado && estado.cliente);
+
+  const btSalvar = $('btn-salvar');
+  btSalvar.disabled = !semPendencia || !configurado || estado.salvando || salvo;
+  btSalvar.textContent = estado.salvando ? 'Salvando…' : salvo ? 'Pedido salvo ✓' : estado.pedidoId ? 'Salvar alterações' : 'Salvar pedido';
+  btSalvar.title = !semPendencia ? 'Disponível quando não houver pendências' : !configurado ? 'Planilha de pedidos não configurada' : '';
+
+  const btImprimir = $('btn-imprimir');
+  btImprimir.disabled = !(semPendencia && salvo);
+  btImprimir.title = !semPendencia ? 'Disponível quando não houver pendências e o pedido estiver salvo'
+    : !salvo ? 'Salve o pedido antes de imprimir' : '';
+
+  // Mensagem abaixo dos botões
+  const m = estado.msgSalvar;
+  if (estado.salvando) mostrarMsgSalvar('aviso', 'Salvando o pedido na planilha… Não feche a página.');
+  else if (m && m.assinatura === assinatura) mostrarMsgSalvar(m.tipo, m.html);
+  else if (semPendencia && !configurado) mostrarMsgSalvar('aviso', 'A planilha de pedidos ainda não foi configurada (<strong>planilhaPedidosId</strong> em js/config.js). Sem ela não é possível salvar nem imprimir.');
+  else if (estado.pedidoId && semPendencia && !salvo) mostrarMsgSalvar('aviso', 'Há <strong>alterações não salvas</strong>. Salve para liberar a impressão.');
+  else mostrarMsgSalvar('', '');
+
+  $('txt-numero').textContent = numeroDoPedido() || 'gerado ao salvar';
+  $('txt-numero').classList.toggle('definido', !!estado.pedidoId);
+
+  // Faixa de edição no topo
+  const faixa = $('faixa-edicao');
+  if (estado.pedidoId) {
+    faixa.hidden = false;
+    faixa.innerHTML = `<span>Pedido salvo <strong>nº ${escapeHtml(numeroDoPedido())}</strong> · versão ${estado.versao}. ` +
+      `Alterações nesta tela só valem depois de “${salvo ? 'Salvar' : 'Salvar alterações'}”.</span>` +
+      '<button type="button" class="btn-mini" id="btn-sair-edicao">Fechar e começar outro</button>';
+    $('btn-sair-edicao').addEventListener('click', limpar);
+  } else {
+    faixa.hidden = true;
+    faixa.innerHTML = '';
+  }
+}
+
+function botaoEntrarHtml() {
+  return '<div class="acoes-aviso"><button type="button" class="btn-mini act-entrar-google">Entrar com Google</button></div>';
+}
+function ligarBotaoEntrar(container) {
+  container.querySelectorAll('.act-entrar-google').forEach(b => b.addEventListener('click', entrarGoogle));
+}
+
+async function salvarPedido() {
+  const calc = calcularPedido();
+  if (calc.bloqueado || !estado.cliente) {
+    estado.msgSalvar = { tipo: 'erro', html: 'Ainda existem pendências. Resolva-as antes de salvar.', assinatura: assinaturaAtual(calc) };
+    renderizar();
+    return;
+  }
+  if (!$('in-data').value) $('in-data').value = hojeIso();
+  const assinatura = assinaturaAtual(calc);
+  const c = estado.cliente;
+  if (!estado.pedidoId && !estado.idPendente) estado.idPendente = AmipetPedidos.novoId();
+  const dados = {
+    id: estado.pedidoId || estado.idPendente,
+    data: $('in-data').value,
+    cliente: c.nome || '',
+    cnpj: c.cnpj || '',
+    aba: c.aba,
+    itens: itensParaSalvar(calc),
+    total: calc.total
+  };
+  estado.salvando = true;
+  renderizar();
+  try {
+    const r = await AmipetPedidos.salvar(dados, estado.pedidoId ? estado.versao : null);
+    const novo = !estado.pedidoId;
+    estado.pedidoId = r.pedido.id;
+    estado.idPendente = null;
+    estado.versao = r.pedido.versao;
+    estado.numero = r.pedido.numero;
+    estado.assinaturaSalva = assinatura;
+    consulta.pedidos = null;   // a lista da aba "Pedidos salvos" será lida de novo
+    estado.msgSalvar = {
+      tipo: r.aviso ? 'aviso' : 'ok', assinatura,
+      html: `<span class="rot">${novo ? 'Pedido salvo' : 'Alterações salvas'}</span>` +
+        `<strong>Pedido nº ${escapeHtml(r.pedido.numero)}</strong><span>ID ${escapeHtml(idCurto(r.pedido.id))} · versão ${r.pedido.versao} · a impressão está liberada.</span>` +
+        (r.aviso ? `<span>${escapeHtml(r.aviso)}</span>` : '')
+    };
+  } catch (e) {
+    estado.msgSalvar = {
+      tipo: 'erro', assinatura,
+      html: `<span class="rot alerta">Não foi possível salvar</span><span>${escapeHtml(e.message || String(e))}</span>` +
+        (e.codigo === 'LOGIN' ? botaoEntrarHtml() : '')
+    };
+  } finally {
+    estado.salvando = false;
+    renderizar();
+    ligarBotaoEntrar($('salvar-status'));
+    atualizarBotoesBase();
+  }
+}
+
+/* ============ ABRIR UM PEDIDO SALVO PARA EDIÇÃO ============ */
+/* Reencontra o produto na aba atual do cliente; se ele não existir mais, usa os dados gravados. */
+function produtoDoItemSalvo(cliente, i) {
+  const prods = cliente.produtos;
+  const desc = normalizarTexto(i.descricao);
+  const plu = String(i.plu || '').trim();
+  let achados = i.ean ? prods.filter(p => p.ean === i.ean) : [];
+  if (achados.length > 1 && plu) achados = achados.filter(p => String(p.plu).trim() === plu);
+  if (achados.length > 1) achados = achados.filter(p => p.descNorm === desc);
+  if (!achados.length && plu) achados = prods.filter(p => String(p.plu).trim() === plu && p.descNorm === desc);
+  if (!achados.length) achados = prods.filter(p => p.descNorm === desc && (!plu || String(p.plu).trim() === plu));
+  return achados.length === 1 ? achados[0] : null;
+}
+
+function abrirPedidoSalvo(p) {
+  const falhar = msg => mostrarStatusConsulta('erro', escapeHtml(msg));
+  if (!estado.base) return falhar('Carregue a tabela de preços (entre com o Google) antes de editar um pedido.');
+  if (p.status === AmipetPedidos.STATUS_CANCELADO) return falhar('Pedidos cancelados não podem ser editados.');
+  if (!p.itensOk) return falhar(`Os itens do pedido ${idCurto(p.id)} na planilha estão ilegíveis (coluna “Itens (JSON)” alterada à mão). Ele não pode ser aberto para edição.`);
+
+  const clientes = estado.base.clientes;
+  let achados = p.cnpj ? clientes.filter(c => c.cnpj === p.cnpj) : [];
+  if (!achados.length) achados = clientes.filter(c => c.aba === p.aba && (!p.cnpj || !c.cnpj));
+  if (achados.length !== 1) {
+    return falhar(`O cliente deste pedido (${p.cliente || p.aba}${p.cnpj ? ', CNPJ ' + formatarCnpj(p.cnpj) : ''}) não foi encontrado na tabela de preços atual. O pedido não pode ser editado.`);
+  }
+  const editando = estado.pedidoId === p.id;
+  if ((haPedido() || estado.pedidoId) && !editando) {
+    const descarta = estado.pedidoId ? temAlteracoesNaoSalvas() : true;
+    if (descarta && !confirm('O pedido que está na tela será descartado (o que não foi salvo será perdido). Abrir o pedido salvo?')) return;
+  } else if (editando && temAlteracoesNaoSalvas() && !confirm('Este pedido já está aberto com alterações não salvas. Descartá-las e abrir a versão da planilha?')) {
+    return;
+  }
+
+  const cliente = achados[0];
+  resetarFormulario();
+  $('in-cnpj').value = cliente.cnpj ? formatarCnpj(cliente.cnpj) : '';
+  $('in-nome').value = cliente.nome || '';
+  if (!identificarCliente(true)) return falhar('Não foi possível selecionar o cliente deste pedido. Confira a tabela de preços.');
+
+  let naoEncontrados = 0;
+  estado.itensCodigo = p.itens.map((i, k) => {
+    let prod = produtoDoItemSalvo(cliente, i);
+    let avisoExtra = '';
+    if (!prod) {
+      naoEncontrados++;
+      prod = {
+        id: 'salvo:' + p.id + ':' + k, linha: null, plu: i.plu || '', ean: i.ean || '', eanOriginal: i.ean || '',
+        eanProblema: i.ean ? '' : 'Código de barras não cadastrado', descricao: i.descricao, preco: null, precoTexto: '',
+        analise: analisarTexto(i.descricao), descNorm: normalizarTexto(i.descricao), doPedidoSalvo: true
+      };
+      avisoExtra = 'Produto não encontrado na aba atual do cliente; mantido com os dados e o preço do pedido salvo.';
+    }
+    const item = novoItemCodigo(prod, i.qtd);
+    item.modo = 'salvo';
+    item.original = 'Pedido salvo: ' + i.descricao;
+    item.avisoExtra = avisoExtra;
+    // Mantém o preço gravado no pedido (inclusive o editado à mão).
+    item.precoManual = prod.preco > 0 && Math.abs(prod.preco - i.preco) <= 0.005 ? null : i.preco;
+    return item;
+  });
+  estado.clienteCodigo = cliente.id;
+  estado.emitidoEm = new Date();
+  $('in-data').value = /^\d{4}-\d{2}-\d{2}$/.test(p.data) ? p.data : '';
+  estado.pedidoId = p.id;
+  estado.numero = p.numero;
+  estado.versao = p.versao;
+  estado.assinaturaSalva = assinaturaDe(p.cnpj || p.aba, p.data, p.itens);
+  estado.msgSalvar = null;
+  renderizar();
+  if (naoEncontrados) {
+    estado.msgSalvar = {
+      tipo: 'aviso', assinatura: assinaturaAtual(calcularPedido()),
+      html: `${naoEncontrados} produto(s) deste pedido não estão mais na aba do cliente e foram mantidos como estavam salvos. Confira no passo 2.`
+    };
+    renderizar();
+  }
+  mostrarAba('novo');
+  $('painel-conferencia').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ============ ABA "PEDIDOS SALVOS": CONSULTA E FILTROS ============ */
+const consulta = { pedidos: null, carregando: false };
+
+function mostrarAba(qual) {
+  const salvos = qual === 'salvos';
+  $('app').hidden = salvos;
+  $('consulta').hidden = !salvos;
+  $('aba-novo').classList.toggle('ativa', !salvos);
+  $('aba-salvos').classList.toggle('ativa', salvos);
+  $('aba-novo').setAttribute('aria-selected', String(!salvos));
+  $('aba-salvos').setAttribute('aria-selected', String(salvos));
+  if (salvos && !consulta.pedidos && !consulta.carregando) carregarConsulta();
+}
+
+function mostrarStatusConsulta(tipo, html) {
+  const box = $('consulta-status');
+  box.className = 'resumo-conferencia ' + tipo;
+  box.innerHTML = html;
+  ligarBotaoEntrar(box);
+}
+
+async function carregarConsulta() {
+  if (!window.AmipetPedidos || !AmipetPedidos.configurado()) {
+    $('lista-pedidos').innerHTML = '';
+    mostrarStatusConsulta('pendente', 'A planilha de pedidos ainda não foi configurada (<strong>planilhaPedidosId</strong> em js/config.js).');
+    return;
+  }
+  consulta.carregando = true;
+  $('btn-consultar').disabled = true;
+  $('lista-pedidos').innerHTML = '';
+  mostrarStatusConsulta('vazio', 'Carregando pedidos salvos…');
+  try {
+    const lista = await AmipetPedidos.listar();
+    // Mais recentes primeiro: data do pedido e, no mesmo dia, criação.
+    lista.sort((a, b) => (b.data + b.criadoEm).localeCompare(a.data + a.criadoEm));
+    consulta.pedidos = lista;
+    filtrarPedidos();
+  } catch (e) {
+    consulta.pedidos = null;
+    mostrarStatusConsulta('pendente', `<strong>Não foi possível consultar os pedidos.</strong> ${escapeHtml(e.message || String(e))}` +
+      (e.codigo === 'LOGIN' ? botaoEntrarHtml() : ''));
+  } finally {
+    consulta.carregando = false;
+    $('btn-consultar').disabled = false;
+  }
+}
+
+function lerFiltros() {
+  return {
+    inicio: $('f-inicio').value,
+    fim: $('f-fim').value,
+    cliente: $('f-cliente').value.trim(),
+    produto: $('f-produto').value.trim(),
+    numero: $('f-numero').value.trim(),
+    status: $('f-status').value
+  };
+}
+
+function atendeFiltros(p, f) {
+  if (f.inicio && !(p.data >= f.inicio)) return false;
+  if (f.fim && !(p.data && p.data <= f.fim)) return false;
+  if (f.status && p.status !== f.status) return false;
+  if (f.cliente) {
+    const dig = somenteDigitos(f.cliente);
+    const soNumeros = dig.length >= 3 && /^[\d.\/\-\s]+$/.test(f.cliente);
+    if (soNumeros) {
+      if (!p.cnpj.includes(dig)) return false;
+    } else {
+      const alvo = normalizarTexto(p.cliente + ' ' + p.aba);
+      if (!normalizarTexto(f.cliente).split(/\s+/).every(t => alvo.includes(t))) return false;
+    }
+  }
+  if (f.produto) {
+    const termos = normalizarTexto(f.produto).split(/\s+/).filter(Boolean);
+    const dig = somenteDigitos(f.produto);
+    const casa = p.itens.some(i => termos.every(t => normalizarTexto(i.descricao).includes(t)) ||
+      (dig.length >= 4 && /^\d+$/.test(f.produto.replace(/\s/g, '')) && (somenteDigitos(i.plu).includes(dig) || String(i.ean || '').includes(dig))));
+    if (!casa) return false;
+  }
+  if (f.numero) {
+    const q = normalizarTexto(f.numero).replace(/\s/g, '');
+    // Só dígitos: nº exato ("12" encontra 000012). Senão: começo do ID.
+    const casaNumero = /^\d+$/.test(q) && /^\d+$/.test(p.numero) && parseInt(q, 10) === parseInt(p.numero, 10);
+    if (!casaNumero && !p.id.toLowerCase().startsWith(q)) return false;
+  }
+  return true;
+}
+
+function filtrarPedidos() {
+  const lista = $('lista-pedidos');
+  if (!consulta.pedidos) return;
+  const f = lerFiltros();
+  lista.innerHTML = '';
+  if (f.inicio && f.fim && f.inicio > f.fim) {
+    mostrarStatusConsulta('pendente', 'A data inicial é posterior à data final. Corrija o período.');
+    return;
+  }
+  const total = consulta.pedidos.length;
+  if (!total) {
+    mostrarStatusConsulta('vazio', 'Nenhum pedido salvo ainda. Os pedidos aparecem aqui depois de “Salvar pedido”.');
+    return;
+  }
+  const achados = consulta.pedidos.filter(p => atendeFiltros(p, f));
+  const filtrando = Object.values(f).some(Boolean);
+  if (!achados.length) {
+    mostrarStatusConsulta('vazio', 'Nenhum pedido encontrado com esses filtros. Ajuste os filtros ou clique em “Limpar filtros”.');
+    return;
+  }
+  const soma = achados.filter(p => p.status !== AmipetPedidos.STATUS_CANCELADO).reduce((s, p) => s + p.total, 0);
+  mostrarStatusConsulta('ok', `<strong>${achados.length} pedido(s)</strong>${filtrando ? ' de ' + total : ''} · total dos ativos: <strong>${formatarReais(Math.round(soma * 100) / 100)}</strong>`);
+  achados.forEach(p => lista.appendChild(cartaoPedido(p)));
+}
+
+function cartaoPedido(p) {
+  const cancelado = p.status === AmipetPedidos.STATUS_CANCELADO;
+  const card = document.createElement('article');
+  card.className = 'pedido-card' + (cancelado ? ' cancelado' : '');
+  const linhasItens = p.itens.map(i => `<tr>
+      <td class="c-qtd">${escapeHtml(i.qtd)}</td>
+      <td>${escapeHtml(i.descricao)}${i.variacao ? `<span class="meta"> · ${escapeHtml(i.variacao)}</span>` : ''}</td>
+      <td class="c-mono">${escapeHtml(i.plu || '—')}</td>
+      <td class="c-mono">${escapeHtml(i.ean || '—')}</td>
+      <td class="c-num">${formatarReais(i.preco)}${i.precoAlterado ? '<span class="meta" title="Diferente da tabela de preços no momento do salvamento"> (alterado)</span>' : ''}</td>
+      <td class="c-num">${formatarReais(i.subtotal)}</td>
+    </tr>`).join('');
+  card.innerHTML = `
+    <div class="pedido-topo">
+      <span class="chip ${cancelado ? 'removido' : 'ok'}">${escapeHtml(p.status)}</span>
+      <strong class="pedido-num">Pedido nº ${escapeHtml(p.numero || '—')}</strong>
+      <span class="pedido-id" title="ID completo: ${escapeHtml(p.id)}">ID ${escapeHtml(idCurto(p.id))}</span>
+      <span class="pedido-data">${escapeHtml(formatarDataIso(p.data) || 'sem data')}</span>
+      <strong class="pedido-total">${formatarReais(p.total)}</strong>
+    </div>
+    <div class="pedido-cliente"><strong>${escapeHtml(p.cliente || p.aba || '(sem nome)')}</strong>
+      <span class="meta">CNPJ ${escapeHtml(formatarCnpj(p.cnpj) || 'não informado')} · ${p.itens.length} item(ns) · salvo em ${escapeHtml(formatarMomento(p.criadoEm))}` +
+      `${p.versao > 1 ? ' · alterado em ' + escapeHtml(formatarMomento(p.atualizadoEm)) + ' (versão ' + p.versao + ')' : ''}` +
+      `${cancelado && p.canceladoEm ? ' · cancelado em ' + escapeHtml(formatarMomento(p.canceladoEm)) : ''}</span></div>
+    <details class="pedido-itens">
+      <summary>${p.itensOk ? 'Ver produtos e valores' : 'Itens ilegíveis na planilha'}</summary>
+      ${p.itensOk ? `<div class="tabela-rolagem"><table class="tabela-itens">
+        <thead><tr><th class="c-qtd">Qtd</th><th>Produto</th><th>PLU</th><th>Código de barras</th><th class="c-num">Preço unit.</th><th class="c-num">Subtotal</th></tr></thead>
+        <tbody>${linhasItens}</tbody>
+      </table></div>` : `<p class="meta">${escapeHtml(p.produtos)}</p>`}
+    </details>
+    ${cancelado ? '' : `<div class="item-acoes">
+      <button type="button" class="btn-mini act-editar">Abrir e editar</button>
+      <button type="button" class="btn-mini btn-mini-perigo act-cancelar">Cancelar pedido</button>
+    </div>`}`;
+  if (!cancelado) {
+    card.querySelector('.act-editar').addEventListener('click', () => abrirPedidoSalvo(p));
+    card.querySelector('.act-cancelar').addEventListener('click', () => cancelarPedidoSalvo(p));
+  }
+  return card;
+}
+
+async function cancelarPedidoSalvo(p) {
+  const nome = 'nº ' + (p.numero || idCurto(p.id));
+  if (!confirm(`Cancelar o pedido ${nome} de ${p.cliente || p.aba}?\n\nEle NÃO será apagado: continuará na consulta marcado como “Cancelado” e não poderá mais ser editado nem impresso.`)) return;
+  mostrarStatusConsulta('vazio', 'Cancelando o pedido…');
+  try {
+    const r = await AmipetPedidos.cancelar(p.id, p.versao);
+    if (estado.pedidoId === p.id) resetarFormulario();   // o pedido aberto na outra aba não pode mais ser editado
+    await carregarConsulta();
+    const msg = `Pedido ${escapeHtml(nome)} marcado como cancelado.` + (r.aviso ? ' ' + escapeHtml(r.aviso) : '');
+    const box = $('consulta-status');
+    box.innerHTML = msg + ' ' + box.innerHTML;
+  } catch (e) {
+    mostrarStatusConsulta('pendente', `<strong>O pedido não foi cancelado.</strong> ${escapeHtml(e.message || String(e))}` +
+      (e.codigo === 'LOGIN' ? botaoEntrarHtml() : ''));
+  }
+}
+
+async function atualizarAbaItensManual() {
+  const bt = $('btn-itens-aba');
+  bt.disabled = true;
+  try {
+    const n = await AmipetPedidos.atualizarAbaItens();
+    alert(`Aba “Itens” refeita com ${n} linha(s).`);
+  } catch (e) {
+    mostrarStatusConsulta('pendente', `<strong>A aba “Itens” não foi atualizada.</strong> ${escapeHtml(e.message || String(e))}` +
+      (e.codigo === 'LOGIN' ? botaoEntrarHtml() : ''));
+  } finally {
+    bt.disabled = false;
+  }
+}
+
+function limparFiltros() {
+  ['f-inicio', 'f-fim', 'f-cliente', 'f-produto', 'f-numero', 'f-status'].forEach(id => { $(id).value = ''; });
+  filtrarPedidos();
+  $('f-cliente').focus();
+}
+
+function iniciarConsulta() {
+  $('aba-novo').addEventListener('click', () => mostrarAba('novo'));
+  $('aba-salvos').addEventListener('click', () => mostrarAba('salvos'));
+  $('btn-consultar').addEventListener('click', carregarConsulta);
+  $('btn-limpar-filtros').addEventListener('click', limparFiltros);
+  $('btn-itens-aba').addEventListener('click', atualizarAbaItensManual);
+  let timer;
+  ['f-inicio', 'f-fim', 'f-status'].forEach(id => $(id).addEventListener('change', filtrarPedidos));
+  ['f-cliente', 'f-produto', 'f-numero'].forEach(id => $(id).addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(filtrarPedidos, 200);
+  }));
+  const link = $('link-planilha-pedidos');
+  if (window.AmipetPedidos && AmipetPedidos.configurado()) {
+    link.href = AmipetPedidos.linkPlanilha();
+    link.hidden = false;
+  }
+  if (!window.AmipetPedidos || !AmipetPedidos.configurado()) $('btn-itens-aba').hidden = true;
 }
 
 document.addEventListener('DOMContentLoaded', iniciar);

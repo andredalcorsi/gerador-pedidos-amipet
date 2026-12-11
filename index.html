@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <!-- Segurança: o navegador só executa scripts deste site e o login do Google,
-       e só conversa com os endereços do Google necessários para ler a planilha. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+       e só conversa com os endereços do Google necessários para ler a tabela de preços
+       e gravar a planilha de pedidos. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://www.googleapis.com https://sheets.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Gerador de Pedidos Amipet</title>
   <link rel="icon" type="image/png" href="assets/images/favicon.png">
@@ -30,7 +31,16 @@
     </div>
   </header>
 
+  <!-- ABAS: criação de pedidos (fluxo de sempre) e consulta aos pedidos salvos -->
+  <nav class="abas" role="tablist" aria-label="Seções do site">
+    <button type="button" id="aba-novo" class="aba ativa" role="tab" aria-selected="true" aria-controls="app">Criar / editar pedido</button>
+    <button type="button" id="aba-salvos" class="aba" role="tab" aria-selected="false" aria-controls="consulta">Pedidos salvos</button>
+  </nav>
+
   <main id="app">
+
+    <!-- Aparece só quando um pedido salvo foi aberto para edição -->
+    <div id="faixa-edicao" class="faixa-edicao" role="status" aria-live="polite" hidden></div>
 
     <!-- 1. ENTRADA -->
     <section id="painel-entrada" class="painel">
@@ -49,15 +59,36 @@
       <div id="cliente-status" class="cliente-status" aria-live="polite"></div>
       <div id="cliente-opcoes" class="cliente-opcoes"></div>
 
-      <div class="campo">
-        <label for="in-pedido">Texto do pedido (copiado do WhatsApp)</label>
-        <textarea id="in-pedido" rows="12" placeholder="Cole aqui o pedido, uma linha por item. Ex.:&#10;02 Magnus pequeno porte 15 KG&#10;01 Premier porte pequeno frango 20 kg"></textarea>
+      <!-- Bloco 1: texto do WhatsApp -->
+      <div class="bloco-entrada">
+        <div class="campo">
+          <label for="in-pedido">Texto do pedido (copiado do WhatsApp)</label>
+          <textarea id="in-pedido" rows="12" placeholder="Cole aqui o pedido, uma linha por item. Ex.:&#10;02 Magnus pequeno porte 15 KG&#10;01 Premier porte pequeno frango 20 kg"></textarea>
+        </div>
+        <div class="acoes-entrada">
+          <button type="button" id="btn-interpretar" class="btn-primario" disabled>Interpretar pedido</button>
+          <span class="dica">Atalho: Ctrl + Enter no texto.</span>
+        </div>
+      </div>
+
+      <!-- Bloco 2: código de barras -->
+      <div class="bloco-entrada">
+        <div class="linha-codigo">
+          <div class="campo campo-codigo">
+            <label for="in-codigo">Código de barras</label>
+            <input type="text" id="in-codigo" inputmode="numeric" placeholder="Digite ou leia o código e tecle Enter" autocomplete="off">
+          </div>
+          <div class="campo campo-qtd-codigo">
+            <label for="in-codigo-qtd">Quantidade</label>
+            <input type="number" id="in-codigo-qtd" min="1" step="1" inputmode="numeric" value="1">
+          </div>
+          <button type="button" id="btn-codigo" class="btn-secundario">Adicionar</button>
+        </div>
+        <div id="codigo-status" class="cliente-status" aria-live="polite"></div>
       </div>
 
       <div class="acoes-entrada">
-        <button type="button" id="btn-interpretar" class="btn-primario" disabled>Interpretar pedido</button>
         <button type="button" id="btn-limpar" class="btn-perigo">Limpar e começar outro</button>
-        <span class="dica">Atalho: Ctrl + Enter no texto.</span>
       </div>
     </section>
 
@@ -74,11 +105,23 @@
       <div class="cab-previa">
         <h2><span class="passo" aria-hidden="true">3</span><span class="sr-only">3. </span>Prévia do pedido</h2>
         <div class="acoes-previa">
-          <button type="button" id="btn-imprimir-previa" class="btn-secundario" disabled>Imprimir prévia (aguardando conferência)</button>
-          <button type="button" id="btn-imprimir" class="btn-primario" disabled>Confirmar e imprimir / PDF</button>
+          <button type="button" id="btn-salvar" class="btn-secundario" disabled>Salvar pedido</button>
+          <button type="button" id="btn-imprimir" class="btn-primario" disabled>Imprimir / PDF</button>
         </div>
       </div>
-      <p class="dica">Para gerar o PDF, clique em imprimir e escolha <strong>“Salvar como PDF”</strong> no destino. A página já sai em A4 horizontal; ative “Gráficos de plano de fundo” para manter as cores.</p>
+      <div class="linha-dados-pedido">
+        <div class="campo">
+          <label>Nº do pedido</label>
+          <span id="txt-numero" class="valor-numero">gerado ao salvar</span>
+        </div>
+        <div class="campo">
+          <label for="in-data">Data do pedido</label>
+          <input type="date" id="in-data">
+        </div>
+        <p class="dica">O número é sequencial (000001, 000002…), criado automaticamente ao salvar, e nunca muda. A data vem do texto do WhatsApp quando ele a traz; senão, fica a de hoje. Ela é usada no filtro por período.</p>
+      </div>
+      <div id="salvar-status" class="cliente-status" role="status" aria-live="polite"></div>
+      <p class="dica">Primeiro <strong>salve</strong> o pedido (só é possível sem pendências); depois a impressão é liberada. Se o pedido mudar, salve de novo antes de imprimir. Para gerar o PDF, clique em imprimir e escolha <strong>“Salvar como PDF”</strong> no destino. A página já sai em A4 horizontal; ative “Gráficos de plano de fundo” para manter as cores.</p>
       <div id="palco">
         <article id="documento" class="vazio"></article>
       </div>
@@ -86,10 +129,61 @@
 
   </main>
 
+  <!-- PEDIDOS SALVOS (aba própria) -->
+  <main id="consulta" class="consulta" hidden>
+    <section id="painel-consulta" class="painel">
+      <div class="cab-previa">
+        <h2>Pedidos salvos</h2>
+        <div class="acoes-previa">
+          <a id="link-planilha-pedidos" class="btn-link" target="_blank" rel="noopener noreferrer" hidden>Abrir planilha de pedidos</a>
+          <button type="button" id="btn-itens-aba" class="btn-mini" title="Refaz a aba Itens da planilha a partir da aba Pedidos">Atualizar aba Itens</button>
+          <button type="button" id="btn-consultar" class="btn-secundario">Atualizar lista</button>
+        </div>
+      </div>
+      <div class="filtros">
+        <div class="campo">
+          <label for="f-inicio">Data inicial</label>
+          <input type="date" id="f-inicio">
+        </div>
+        <div class="campo">
+          <label for="f-fim">Data final</label>
+          <input type="date" id="f-fim">
+        </div>
+        <div class="campo campo-largo">
+          <label for="f-cliente">Cliente</label>
+          <input type="text" id="f-cliente" placeholder="Nome ou CNPJ" autocomplete="off">
+        </div>
+        <div class="campo campo-largo">
+          <label for="f-produto">Produto vendido</label>
+          <input type="text" id="f-produto" placeholder="Descrição, PLU ou código de barras" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label for="f-numero">Nº do pedido ou ID</label>
+          <input type="text" id="f-numero" placeholder="Ex.: 125 ou 3F9A1C2E" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label for="f-status">Situação</label>
+          <select id="f-status">
+            <option value="">Todos</option>
+            <option value="Ativo">Ativos</option>
+            <option value="Cancelado">Cancelados</option>
+          </select>
+        </div>
+      </div>
+      <div class="acoes-entrada">
+        <button type="button" id="btn-limpar-filtros" class="btn-perigo">Limpar filtros</button>
+        <span class="dica">Preencha só os filtros que quiser (um ou mais); os vazios são ignorados. Com mais de um preenchido, aparecem os pedidos que atendem a todos eles.</span>
+      </div>
+      <div id="consulta-status" class="resumo-conferencia vazio" role="status" aria-live="polite">Abra esta aba depois de entrar com o Google para ver os pedidos salvos.</div>
+      <div id="lista-pedidos" class="lista-pedidos"></div>
+    </section>
+  </main>
+
   <script src="https://accounts.google.com/gsi/client" async></script>
   <script src="js/config.js"></script>
   <script src="js/planilha.js"></script>
   <script src="js/fonte-dados.js"></script>
+  <script src="js/pedidos.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

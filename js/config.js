@@ -11,5 +11,11 @@ window.AMIPET_CONFIG = {
 
   /* ID do cliente OAuth (termina em .apps.googleusercontent.com).
      Enquanto estiver vazio, o site não consegue abrir a planilha. */
-  googleClientId: '339466379922-2mtv1h5k1cqnnmb6jt2rouvc3nchft5g.apps.googleusercontent.com'
+  googleClientId: '339466379922-2mtv1h5k1cqnnmb6jt2rouvc3nchft5g.apps.googleusercontent.com',
+
+  /* ID da planilha Google "Pedidos Amipet" (trecho entre /d/ e /edit no link).
+     É uma planilha SEPARADA da tabela de preços, compartilhada como Editor
+     com quem salva pedidos. Também não é senha. Enquanto estiver vazio,
+     o site não salva nem consulta pedidos. */
+  planilhaPedidosId: '1jw3aUDZp4j4d52OvHgSHgQ3GiRwWJSPL4c0yENhl0Cw'
 };

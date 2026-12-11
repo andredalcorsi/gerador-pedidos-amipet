@@ -5,13 +5,18 @@
       .xlsx e lê aqui mesmo. Nada passa por servidor da Amipet.
    Não existe outra forma de carregar a tabela: o site não aceita arquivos
    enviados pelo usuário.
+   O mesmo login também pede permissão para planilhas Google, usada SÓ para
+   gravar e consultar a planilha de pedidos (js/pedidos.js). A tabela de
+   preços continua sendo apenas lida.
    Expõe window.AMIPET_CARREGAR_BASE (usado pelo app.js) e window.AmipetFonte.
    ===================================================================== */
 (function () {
   'use strict';
 
   const CFG = window.AMIPET_CONFIG || {};
-  const ESCOPO = 'https://www.googleapis.com/auth/drive.readonly';
+  const ESCOPO_DRIVE = 'https://www.googleapis.com/auth/drive.readonly';
+  const ESCOPO_PLANILHAS = 'https://www.googleapis.com/auth/spreadsheets';
+  const ESCOPO = ESCOPO_DRIVE + ' ' + ESCOPO_PLANILHAS;
   const CHAVE_SESSAO = 'amipet_token_drive';
   const API = 'https://www.googleapis.com/drive/v3/files/';
   const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -61,7 +66,7 @@
         scope: ESCOPO,
         callback: resp => {
           if (resp.error) return reject(erro('LOGIN', 'O Google não liberou o acesso: ' + (resp.error_description || resp.error)));
-          token = { valor: resp.access_token, expiraEm: Date.now() + Number(resp.expires_in || 3600) * 1000 };
+          token = { valor: resp.access_token, expiraEm: Date.now() + Number(resp.expires_in || 3600) * 1000, escopo: resp.scope || '' };
           try { sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(token)); } catch (e) { /* sem armazenamento */ }
           resolve();
         },
@@ -123,11 +128,19 @@
     return base;
   }
 
+  /* Usados por js/pedidos.js. */
+  function podeGravarPlanilhas() {
+    return tokenValido() && String(token.escopo || '').split(/\s+/).includes(ESCOPO_PLANILHAS);
+  }
+
   window.AMIPET_CARREGAR_BASE = carregarDoDrive;
   window.AmipetFonte = {
     configurado: !!CFG.googleClientId,
     logado: tokenValido,
     entrar: entrar,
-    sair: sair
+    sair: sair,
+    token: () => (tokenValido() ? token.valor : null),
+    podeGravarPlanilhas: podeGravarPlanilhas,
+    esquecerAcesso: esquecerToken
   };
 })();
