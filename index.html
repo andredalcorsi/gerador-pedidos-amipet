@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- Segurança: o navegador só executa scripts deste site e o login do Google,
+       e só conversa com os endereços do Google necessários para ler a planilha. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Gerador de Pedidos Amipet</title>
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="apple-touch-icon" href="assets/images/favicon.png">
+  <link rel="preload" href="assets/fonts/aller-regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR -->
+  <header id="barra">
+    <div class="marca-app">
+      <img src="assets/images/amipet-logo.png" alt="Amipet" class="logo-app" width="756" height="291">
+      <span class="nome-app">Gerador de pedidos · atacado</span>
+    </div>
+    <div id="status-base" class="status-base carregando" role="status" aria-live="polite">
+      <span id="txt-base">Carregando planilha de preços…</span>
+      <button type="button" id="btn-entrar" class="btn-link btn-entrar" hidden>Entrar com Google</button>
+      <button type="button" id="btn-recarregar" class="btn-link" title="Ler a planilha novamente" hidden>Recarregar</button>
+      <span id="det-base" class="det-base"></span>
+    </div>
+  </header>
+
+  <main id="app">
+
+    <!-- 1. ENTRADA -->
+    <section id="painel-entrada" class="painel">
+      <h2><span class="passo" aria-hidden="true">1</span><span class="sr-only">1. </span>Cliente e texto do pedido</h2>
+      <div class="linha-cliente">
+        <div class="campo">
+          <label for="in-cnpj">CNPJ do cliente</label>
+          <input type="text" id="in-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off" autofocus>
+        </div>
+        <div class="campo campo-largo">
+          <label for="in-nome">Nome do cliente</label>
+          <input type="text" id="in-nome" placeholder="Insira o nome do cliente aqui..." autocomplete="off">
+        </div>
+      </div>
+      <p class="dica">Preencha um dos dois campos. Se preencher ambos, eles precisam indicar o mesmo cliente. O CNPJ tem prioridade.</p>
+      <div id="cliente-status" class="cliente-status" aria-live="polite"></div>
+      <div id="cliente-opcoes" class="cliente-opcoes"></div>
+
+      <div class="campo">
+        <label for="in-pedido">Texto do pedido (copiado do WhatsApp)</label>
+        <textarea id="in-pedido" rows="12" placeholder="Cole aqui o pedido, uma linha por item. Ex.:&#10;02 Magnus pequeno porte 15 KG&#10;01 Premier porte pequeno frango 20 kg"></textarea>
+      </div>
+
+      <div class="acoes-entrada">
+        <button type="button" id="btn-interpretar" class="btn-primario" disabled>Interpretar pedido</button>
+        <button type="button" id="btn-limpar" class="btn-perigo">Limpar e começar outro</button>
+        <span class="dica">Atalho: Ctrl + Enter no texto.</span>
+      </div>
+    </section>
+
+    <!-- 2. CONFERÊNCIA -->
+    <section id="painel-conferencia" class="painel">
+      <h2><span class="passo" aria-hidden="true">2</span><span class="sr-only">2. </span>Conferência dos itens</h2>
+      <div id="resumo-conferencia" class="resumo-conferencia"></div>
+      <div id="lista-itens" class="lista-itens"></div>
+      <div id="linhas-ignoradas" class="linhas-ignoradas"></div>
+    </section>
+
+    <!-- 3. PRÉVIA / IMPRESSÃO -->
+    <section id="painel-previa" class="painel">
+      <div class="cab-previa">
+        <h2><span class="passo" aria-hidden="true">3</span><span class="sr-only">3. </span>Prévia do pedido</h2>
+        <div class="acoes-previa">
+          <button type="button" id="btn-imprimir-previa" class="btn-secundario" disabled>Imprimir prévia (aguardando conferência)</button>
+          <button type="button" id="btn-imprimir" class="btn-primario" disabled>Confirmar e imprimir / PDF</button>
+        </div>
+      </div>
+      <p class="dica">Para gerar o PDF, clique em imprimir e escolha <strong>“Salvar como PDF”</strong> no destino. A página já sai em A4 horizontal; ative “Gráficos de plano de fundo” para manter as cores.</p>
+      <div id="palco">
+        <article id="documento" class="vazio"></article>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <script src="js/config.js"></script>
+  <script src="js/planilha.js"></script>
+  <script src="js/fonte-dados.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
