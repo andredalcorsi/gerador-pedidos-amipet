@@ -71,8 +71,8 @@
           resolve();
         },
         error_callback: e => reject(erro('LOGIN', e && e.type === 'popup_closed'
-          ? 'A janela de login foi fechada antes de terminar.'
-          : 'Não foi possível abrir a janela de login do Google. Libere pop-ups para este site e tente de novo.'))
+          ? 'O login não terminou. Entre de novo.'
+          : 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.'))
       });
       cliente.requestAccessToken({ prompt: '' });
     });
@@ -93,7 +93,7 @@
       throw erro('LOGIN', 'O acesso ao Google expirou. Entre de novo.');
     }
     if (resp.status === 403 || resp.status === 404) {
-      throw erro('ACESSO', 'A conta Google usada não tem acesso de leitura à planilha (' + CFG.arquivoId + '). Entre com a conta que tem acesso ou peça para compartilharem o arquivo com você.');
+      throw erro('ACESSO', 'Esta conta Google não abre a tabela de preços. Entre com outra conta ou peça acesso a ela.');
     }
     if (!resp.ok) throw erro('DRIVE', 'O Google Drive respondeu com erro ' + resp.status + '.');
     return comoBytes ? resp.arrayBuffer() : resp.json();
@@ -102,7 +102,7 @@
   /* Chamado pelo app.js. forcar = true ignora a cópia já lida. */
   async function carregarDoDrive(forcar) {
     if (!CFG.googleClientId) throw erro('CONFIG', 'O login Google ainda não foi configurado (googleClientId vazio em js/config.js).');
-    if (!tokenValido()) throw erro('LOGIN', 'Entre com a sua conta Google para carregar a tabela de preços.');
+    if (!tokenValido()) throw erro('LOGIN', 'Entre para ver os preços.');
 
     const id = encodeURIComponent(CFG.arquivoId);
     const meta = await chamarDrive(API + id + '?fields=name,mimeType,modifiedTime&supportsAllDrives=true');

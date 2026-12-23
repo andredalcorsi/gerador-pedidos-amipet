@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <!-- Segurança: o navegador só executa scripts deste site e o login do Google,
        e só conversa com os endereços do Google necessários para ler a tabela de preços
@@ -14,88 +14,108 @@
   <link rel="apple-touch-icon" href="assets/images/favicon.png">
   <link rel="preload" href="assets/fonts/aller-regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/cupom.css">
 </head>
 <body>
+  <!-- ÍCONES: traço único de 1,6 px, na cor do texto -->
+  <svg class="icones" aria-hidden="true" focusable="false">
+    <symbol id="i-seta" viewBox="0 0 20 20"><path pathLength="1" d="M4 10h12M11 5l5 5-5 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 20 20"><path pathLength="1" d="M4 10.5l4 4 8-9"/></symbol>
+    <symbol id="i-mais" viewBox="0 0 20 20"><path pathLength="1" d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-atualizar" viewBox="0 0 20 20"><path pathLength="1" d="M16 10a6 6 0 1 1-1.8-4.3L16 7.5M16 3.5v4h-4"/></symbol>
+    <symbol id="i-imprimir" viewBox="0 0 20 20"><path pathLength="1" d="M6 7.5V3h8v4.5M6 14H3.5V7.5h13V14H14M6 11.5h8V17H6z"/></symbol>
+    <symbol id="i-salvar" viewBox="0 0 20 20"><path pathLength="1" d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 16.5h12"/></symbol>
+    <symbol id="i-girando" viewBox="0 0 20 20"><path pathLength="1" d="M10 3.5a6.5 6.5 0 1 1-6.5 6.5"/></symbol>
+  </svg>
 
   <!-- BARRA SUPERIOR -->
   <header id="barra">
     <div class="marca-app">
       <img src="assets/images/amipet-logo.png" alt="Amipet" class="logo-app" width="756" height="291">
-      <span class="nome-app">Gerador de pedidos · atacado</span>
+      <h1 class="nome-app">Pedidos de atacado</h1>
     </div>
-    <div id="status-base" class="status-base carregando" role="status" aria-live="polite">
-      <span id="txt-base">Carregando planilha de preços…</span>
-      <button type="button" id="btn-entrar" class="btn-link btn-entrar" hidden>Entrar com Google</button>
-      <button type="button" id="btn-recarregar" class="btn-link" title="Ler a planilha novamente" hidden>Recarregar</button>
-      <span id="det-base" class="det-base"></span>
+    <div class="base">
+      <div id="status-base" class="status-base carregando" role="status" aria-live="polite">
+        <span id="txt-base">Carregando preços…</span>
+      </div>
+      <button type="button" id="btn-entrar" class="btn-primario btn-compacto" hidden>Entrar com Google</button>
+      <details id="mais-base" class="mais-base" hidden>
+        <summary id="tit-base">Detalhes</summary>
+        <div id="det-base" class="det-base"></div>
+      </details>
+      <button type="button" id="btn-recarregar" class="btn-mini" title="Ler a tabela de preços de novo" hidden><svg class="ico" aria-hidden="true"><use href="#i-atualizar"/></svg><span>Atualizar</span></button>
     </div>
   </header>
 
-  <!-- ABAS: criação de pedidos (fluxo de sempre) e consulta aos pedidos salvos -->
-  <nav class="abas" role="tablist" aria-label="Seções do site">
-    <button type="button" id="aba-novo" class="aba ativa" role="tab" aria-selected="true" aria-controls="app">Criar / editar pedido</button>
-    <button type="button" id="aba-salvos" class="aba" role="tab" aria-selected="false" aria-controls="consulta">Pedidos salvos</button>
-  </nav>
+  <!-- ABAS -->
+  <div class="abas" role="tablist" aria-label="Seções do site">
+    <button type="button" id="aba-novo" class="aba ativa" role="tab" aria-selected="true" aria-controls="app">Pedido</button>
+    <button type="button" id="aba-salvos" class="aba" role="tab" aria-selected="false" aria-controls="consulta" tabindex="-1">Pedidos salvos</button>
+    <button type="button" id="aba-cupom" class="aba" role="tab" aria-selected="false" aria-controls="cupom" tabindex="-1">Cupom</button>
+  </div>
 
-  <main id="app">
+  <main>
+    <div id="app" role="tabpanel" aria-labelledby="aba-novo">
 
     <!-- Aparece só quando um pedido salvo foi aberto para edição -->
     <div id="faixa-edicao" class="faixa-edicao" role="status" aria-live="polite" hidden></div>
 
     <!-- 1. ENTRADA -->
     <section id="painel-entrada" class="painel">
-      <h2><span class="passo" aria-hidden="true">1</span><span class="sr-only">1. </span>Cliente e texto do pedido</h2>
+      <h2><span class="passo" id="passo-1" aria-hidden="true">1</span><span class="sr-only">1. </span>Cliente e pedido</h2>
       <div class="linha-cliente">
         <div class="campo">
-          <label for="in-cnpj">CNPJ do cliente</label>
-          <input type="text" id="in-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off" autofocus>
+          <label for="in-cnpj">CNPJ</label>
+          <input type="text" id="in-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off" aria-describedby="dica-cliente" autofocus>
         </div>
         <div class="campo campo-largo">
-          <label for="in-nome">Nome do cliente</label>
-          <input type="text" id="in-nome" placeholder="Insira o nome do cliente aqui..." autocomplete="off">
+          <label for="in-nome">ou nome do cliente</label>
+          <input type="text" id="in-nome" placeholder="Parte do nome já serve" autocomplete="off" aria-describedby="dica-cliente">
         </div>
       </div>
-      <p class="dica">Preencha um dos dois campos. Se preencher ambos, eles precisam indicar o mesmo cliente. O CNPJ tem prioridade.</p>
+      <p class="dica" id="dica-cliente">Basta um dos dois.</p>
       <div id="cliente-status" class="cliente-status" aria-live="polite"></div>
       <div id="cliente-opcoes" class="cliente-opcoes"></div>
 
-      <!-- Bloco 1: texto do WhatsApp -->
-      <div class="bloco-entrada">
-        <div class="campo">
-          <label for="in-pedido">Texto do pedido (copiado do WhatsApp)</label>
-          <textarea id="in-pedido" rows="12" placeholder="Cole aqui o pedido, uma linha por item. Ex.:&#10;02 Magnus pequeno porte 15 KG&#10;01 Premier porte pequeno frango 20 kg"></textarea>
+      <div class="entradas">
+        <!-- Texto do WhatsApp -->
+        <div class="bloco-entrada">
+          <div class="campo">
+            <label for="in-pedido">Pedido do WhatsApp</label>
+            <textarea id="in-pedido" rows="9" placeholder="Cole aqui, um produto por linha:&#10;02 Magnus pequeno porte 15 kg&#10;01 Premier porte pequeno frango 20 kg"></textarea>
+          </div>
+          <div class="acoes-entrada">
+            <button type="button" id="btn-interpretar" class="btn-primario" aria-describedby="dica-ler" disabled><span>Ler pedido</span><svg class="ico ico-seta" aria-hidden="true"><use href="#i-seta"/></svg></button>
+            <span class="dica" id="dica-ler"></span>
+          </div>
         </div>
-        <div class="acoes-entrada">
-          <button type="button" id="btn-interpretar" class="btn-primario" disabled>Interpretar pedido</button>
-          <span class="dica">Atalho: Ctrl + Enter no texto.</span>
+
+        <!-- Código de barras -->
+        <div class="bloco-entrada">
+          <div class="linha-codigo">
+            <div class="campo campo-codigo">
+              <label for="in-codigo">Código de barras</label>
+              <input type="text" id="in-codigo" inputmode="numeric" placeholder="Bipe ou digite" autocomplete="off">
+            </div>
+            <div class="campo campo-qtd-codigo">
+              <label for="in-codigo-qtd">Quantidade</label>
+              <input type="number" id="in-codigo-qtd" min="1" step="1" inputmode="numeric" value="1">
+            </div>
+            <button type="button" id="btn-codigo" class="btn-secundario"><svg class="ico ico-mais" aria-hidden="true"><use href="#i-mais"/></svg><span>Adicionar</span></button>
+          </div>
+          <div id="codigo-status" class="cliente-status" aria-live="polite"></div>
         </div>
       </div>
 
-      <!-- Bloco 2: código de barras -->
-      <div class="bloco-entrada">
-        <div class="linha-codigo">
-          <div class="campo campo-codigo">
-            <label for="in-codigo">Código de barras</label>
-            <input type="text" id="in-codigo" inputmode="numeric" placeholder="Digite ou leia o código e tecle Enter" autocomplete="off">
-          </div>
-          <div class="campo campo-qtd-codigo">
-            <label for="in-codigo-qtd">Quantidade</label>
-            <input type="number" id="in-codigo-qtd" min="1" step="1" inputmode="numeric" value="1">
-          </div>
-          <button type="button" id="btn-codigo" class="btn-secundario">Adicionar</button>
-        </div>
-        <div id="codigo-status" class="cliente-status" aria-live="polite"></div>
-      </div>
-
-      <div class="acoes-entrada">
-        <button type="button" id="btn-limpar" class="btn-perigo">Limpar e começar outro</button>
+      <div class="rodape-painel">
+        <button type="button" id="btn-limpar" class="btn-perigo">Limpar tudo</button>
       </div>
     </section>
 
     <!-- 2. CONFERÊNCIA -->
     <section id="painel-conferencia" class="painel">
-      <h2><span class="passo" aria-hidden="true">2</span><span class="sr-only">2. </span>Conferência dos itens</h2>
-      <div id="resumo-conferencia" class="resumo-conferencia"></div>
+      <h2><span class="passo" id="passo-2" aria-hidden="true">2</span><span class="sr-only">2. </span>Conferir itens</h2>
+      <div id="resumo-conferencia" class="resumo-conferencia" role="status" aria-live="polite"></div>
       <div id="lista-itens" class="lista-itens"></div>
       <div id="linhas-ignoradas" class="linhas-ignoradas"></div>
     </section>
@@ -103,79 +123,176 @@
     <!-- 3. PRÉVIA / IMPRESSÃO -->
     <section id="painel-previa" class="painel">
       <div class="cab-previa">
-        <h2><span class="passo" aria-hidden="true">3</span><span class="sr-only">3. </span>Prévia do pedido</h2>
+        <h2><span class="passo" id="passo-3" aria-hidden="true">3</span><span class="sr-only">3. </span>Salvar e imprimir</h2>
         <div class="acoes-previa">
-          <button type="button" id="btn-salvar" class="btn-secundario" disabled>Salvar pedido</button>
-          <button type="button" id="btn-imprimir" class="btn-primario" disabled>Imprimir / PDF</button>
+          <button type="button" id="btn-salvar" class="btn-primario" aria-describedby="salvar-status" disabled><svg class="ico" aria-hidden="true"><use href="#i-salvar"/></svg><span>Salvar pedido</span></button>
+          <button type="button" id="btn-imprimir" class="btn-secundario" aria-describedby="salvar-status" disabled><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg><span>Imprimir ou PDF</span></button>
         </div>
       </div>
+      <div id="salvar-status" class="cliente-status" role="status" aria-live="polite"></div>
       <div class="linha-dados-pedido">
         <div class="campo">
-          <label>Nº do pedido</label>
-          <span id="txt-numero" class="valor-numero">gerado ao salvar</span>
+          <span class="rotulo">Nº do pedido</span>
+          <span id="txt-numero" class="valor-numero">Criado ao salvar</span>
         </div>
         <div class="campo">
           <label for="in-data">Data do pedido</label>
           <input type="date" id="in-data">
         </div>
-        <p class="dica">O número é sequencial (000001, 000002…), criado automaticamente ao salvar, e nunca muda. A data vem do texto do WhatsApp quando ele a traz; senão, fica a de hoje. Ela é usada no filtro por período.</p>
+        <button type="button" id="btn-zoom" class="btn-mini" aria-pressed="false" hidden>Ver em tamanho real</button>
       </div>
-      <div id="salvar-status" class="cliente-status" role="status" aria-live="polite"></div>
-      <p class="dica">Primeiro <strong>salve</strong> o pedido (só é possível sem pendências); depois a impressão é liberada. Se o pedido mudar, salve de novo antes de imprimir. Para gerar o PDF, clique em imprimir e escolha <strong>“Salvar como PDF”</strong> no destino. A página já sai em A4 horizontal; ative “Gráficos de plano de fundo” para manter as cores.</p>
-      <div id="palco">
+      <div id="palco" tabindex="0" role="region" aria-label="Prévia da folha">
         <article id="documento" class="vazio"></article>
       </div>
+      <details class="ajuda so-tela">
+        <summary>Como gerar o PDF</summary>
+        <p>Clique em <strong>Imprimir ou PDF</strong> e, em “Destino”, escolha <strong>Salvar como PDF</strong>. Para manter as cores, ative “Gráficos de plano de fundo”.</p>
+      </details>
     </section>
 
-  </main>
+    <!-- Só no celular: total e próximo passo sempre à mão -->
+    <div id="barra-acao" class="barra-acao" role="region" aria-label="Próximo passo" hidden>
+      <div class="barra-texto"><span id="barra-rotulo"></span><strong id="barra-total"></strong></div>
+      <button type="button" id="btn-proximo" class="btn-primario"></button>
+    </div>
 
-  <!-- PEDIDOS SALVOS (aba própria) -->
-  <main id="consulta" class="consulta" hidden>
+    </div>
+
+    <!-- PEDIDOS SALVOS (aba própria) -->
+    <div id="consulta" class="consulta" role="tabpanel" aria-labelledby="aba-salvos" hidden>
     <section id="painel-consulta" class="painel">
       <div class="cab-previa">
         <h2>Pedidos salvos</h2>
         <div class="acoes-previa">
-          <a id="link-planilha-pedidos" class="btn-link" target="_blank" rel="noopener noreferrer" hidden>Abrir planilha de pedidos</a>
-          <button type="button" id="btn-itens-aba" class="btn-mini" title="Refaz a aba Itens da planilha a partir da aba Pedidos">Atualizar aba Itens</button>
-          <button type="button" id="btn-consultar" class="btn-secundario">Atualizar lista</button>
+          <a id="link-planilha-pedidos" class="btn-link" target="_blank" rel="noopener noreferrer" hidden>Abrir planilha</a>
+          <button type="button" id="btn-itens-aba" class="btn-mini" title="Refaz a aba Itens da planilha a partir dos pedidos">Refazer aba Itens</button>
+          <button type="button" id="btn-consultar" class="btn-mini"><svg class="ico" aria-hidden="true"><use href="#i-atualizar"/></svg><span>Atualizar lista</span></button>
         </div>
       </div>
       <div class="filtros">
-        <div class="campo">
-          <label for="f-inicio">Data inicial</label>
-          <input type="date" id="f-inicio">
-        </div>
-        <div class="campo">
-          <label for="f-fim">Data final</label>
-          <input type="date" id="f-fim">
-        </div>
         <div class="campo campo-largo">
           <label for="f-cliente">Cliente</label>
           <input type="text" id="f-cliente" placeholder="Nome ou CNPJ" autocomplete="off">
         </div>
         <div class="campo campo-largo">
-          <label for="f-produto">Produto vendido</label>
-          <input type="text" id="f-produto" placeholder="Descrição, PLU ou código de barras" autocomplete="off">
+          <label for="f-produto">Produto</label>
+          <input type="text" id="f-produto" placeholder="Nome, PLU ou código" autocomplete="off">
         </div>
         <div class="campo">
-          <label for="f-numero">Nº do pedido ou ID</label>
-          <input type="text" id="f-numero" placeholder="Ex.: 125 ou 3F9A1C2E" autocomplete="off">
+          <label for="f-numero">Nº do pedido</label>
+          <input type="text" id="f-numero" placeholder="Número ou ID" autocomplete="off">
+        </div>
+        <div class="campo">
+          <label for="f-inicio">De</label>
+          <input type="date" id="f-inicio">
+        </div>
+        <div class="campo">
+          <label for="f-fim">Até</label>
+          <input type="date" id="f-fim">
         </div>
         <div class="campo">
           <label for="f-status">Situação</label>
           <select id="f-status">
-            <option value="">Todos</option>
+            <option value="">Todas</option>
             <option value="Ativo">Ativos</option>
             <option value="Cancelado">Cancelados</option>
           </select>
         </div>
       </div>
-      <div class="acoes-entrada">
-        <button type="button" id="btn-limpar-filtros" class="btn-perigo">Limpar filtros</button>
-        <span class="dica">Preencha só os filtros que quiser (um ou mais); os vazios são ignorados. Com mais de um preenchido, aparecem os pedidos que atendem a todos eles.</span>
+      <div class="linha-resultado">
+        <div id="consulta-status" class="resumo-conferencia vazio" role="status" aria-live="polite">Entre com o Google para ver os pedidos salvos.</div>
+        <button type="button" id="btn-limpar-filtros" class="btn-mini" hidden>Limpar filtros</button>
       </div>
-      <div id="consulta-status" class="resumo-conferencia vazio" role="status" aria-live="polite">Abra esta aba depois de entrar com o Google para ver os pedidos salvos.</div>
       <div id="lista-pedidos" class="lista-pedidos"></div>
+    </section>
+    </div>
+
+    <!-- CUPOM DE DESCONTO (aba própria; banner A4 paisagem) -->
+    <section id="cupom" class="cupom" role="tabpanel" aria-labelledby="aba-cupom" hidden>
+    <div class="cp-barra painel">
+      <div class="campo cp-campo-codigo">
+        <label for="cp-codigo">Código de barras</label>
+        <input type="text" id="cp-codigo" inputmode="numeric" placeholder="Bipe ou digite" autocomplete="off">
+      </div>
+      <div class="campo cp-campo-busca">
+        <label for="cp-busca">ou nome do produto</label>
+        <div class="cp-busca-wrapper">
+          <input type="text" id="cp-busca" placeholder="Digite parte do nome" autocomplete="off">
+          <div id="cp-sugestoes" class="cp-sugestoes" role="listbox" aria-label="Produtos encontrados" hidden></div>
+        </div>
+      </div>
+      <div class="cp-acoes">
+        <button type="button" id="cp-imprimir" class="btn-primario"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg><span>Imprimir ou PDF</span></button>
+        <button type="button" id="cp-editar" class="btn-secundario cp-btn-editar" disabled title="Escolha um produto para editar os textos">Editar textos</button>
+        <button type="button" id="cp-limpar" class="btn-perigo">Limpar produto</button>
+      </div>
+      <div class="cp-grupo-base">
+        <div class="cp-status-base" id="cp-status-base" role="status" aria-live="polite"><span id="cp-txt-base">Aguardando login…</span></div>
+        <button type="button" id="cp-recarregar" class="btn-mini" title="Ler a planilha de produtos de novo"><svg class="ico" aria-hidden="true"><use href="#i-atualizar"/></svg><span>Atualizar</span></button>
+      </div>
+    </div>
+    <div id="cp-aviso" class="cp-aviso resumo-conferencia pendente" role="status" aria-live="polite" hidden></div>
+
+    <div class="cp-palco">
+      <div class="cp-folha">
+        <div class="col-esq">
+          <div class="logo-area">
+            <img id="cp-logo" src="assets/images/amipet-logo.png" alt="Amipet">
+          </div>
+          <div class="destaque-produto">
+            <h2 id="cp-produto">Nome do produto</h2>
+            <p id="cp-descricao">Código do produto</p>
+            <div class="bloco-de-para">
+              <span class="rotulo-de">De: <span id="cp-preco-original">R$ 0,00</span></span>
+              <div class="linha-por-selo">
+                <span class="rotulo-para">Por: <span id="cp-preco-10">R$ 0,00</span></span>
+                <span class="badge-10-amarelo cp-edit" data-key="badge-10">10% DE DESCONTO</span>
+              </div>
+              <span class="selo-off cp-edit" data-key="txt-selo">✨ SEM VALOR MÍNIMO</span>
+            </div>
+          </div>
+          <div class="cp-rodape">
+            <div class="rodape-conteudo">
+              <div class="contato-texto">
+                <span class="rot">ENTRE EM CONTATO COM A GENTE!</span>
+                <span class="cp-edit" data-key="txt-contato">Escaneie o QR Code ao lado</span>
+              </div>
+              <div id="cp-qrcode"></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-dir">
+          <div class="cp-card">
+            <div class="secao-condicoes">
+              <div class="condicoes-header-top">
+                <h3 class="cp-edit" data-key="card-titulo">Condições de Desconto</h3>
+              </div>
+              <p class="card-sub cp-edit" data-key="card-sub">Calculado sobre o preço informado</p>
+            </div>
+            <div class="faixa-destaque-card faixa-destaque-card-15">
+              <div class="bloco-esq-card bloco-esq-card-15">
+                <span class="rotulo-desconto rotulo-desconto-15 cp-edit" data-key="rot-15">15% DE DESCONTO</span>
+              </div>
+              <div class="bloco-dir-card bloco-dir-card-15">
+                <span class="final-valor final-valor-15" id="cp-final-15">R$ —</span>
+                <span class="selo-off-card selo-off-card-15 cp-edit" data-key="cond-15">EM COMPRAS ACIMA DE R$300,00</span>
+              </div>
+            </div>
+            <div class="faixa-destaque-card faixa-destaque-card-20">
+              <div class="selo-melhor-preco cp-edit" data-key="selo-melhor-preco">🔥 MELHOR PREÇO</div>
+              <div class="bloco-esq-card bloco-esq-card-20">
+                <span class="rotulo-desconto rotulo-desconto-20 cp-edit" data-key="rot-20">20% DE DESCONTO</span>
+              </div>
+              <div class="bloco-dir-card bloco-dir-card-20">
+                <span class="final-valor final-valor-20" id="cp-final-20">R$ —</span>
+                <span class="selo-off-card selo-off-card-20 cp-edit" data-key="cond-20">EM COMPRAS ACIMA DE R$1.000,00</span>
+              </div>
+            </div>
+            <div class="barra-final cp-edit" data-key="barra-final">Promoção válida para toda a loja!</div>
+          </div>
+        </div>
+      </div>
+    </div>
     </section>
   </main>
 
@@ -185,5 +302,7 @@
   <script src="js/fonte-dados.js"></script>
   <script src="js/pedidos.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/cupom.js"></script>
 </body>
 </html>

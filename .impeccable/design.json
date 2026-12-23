@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T14:29:55.678600Z",
+  "title": "Design System: Gerador de Pedidos Amipet",
+  "extensions": {
+    "colorMeta": {
+      "verde-amipet": {
+        "role": "primary",
+        "displayName": "Verde Amipet",
+        "canonical": "#428391",
+        "tonalRamp": [
+          "#14282d",
+          "#1f3e45",
+          "#2c5861",
+          "#38707c",
+          "#428391",
+          "#6fa3ae",
+          "#a9c9d0",
+          "#e8f1f3"
+        ]
+      },
+      "azul-acao": {
+        "role": "secondary",
+        "displayName": "Azul de Ação",
+        "canonical": "#236fa1",
+        "tonalRamp": [
+          "#0c2638",
+          "#123a55",
+          "#1a5279",
+          "#1d5c87",
+          "#236fa1",
+          "#5a95bf",
+          "#a9cbe0",
+          "#ebf3f8"
+        ]
+      },
+      "amarelo-amipet": {
+        "role": "tertiary",
+        "displayName": "Amarelo Amipet",
+        "canonical": "#ecc625",
+        "tonalRamp": [
+          "#3d3209",
+          "#5e4d0e",
+          "#8a7114",
+          "#b8971b",
+          "#ecc625",
+          "#f2d661",
+          "#f8e7a1",
+          "#fdf6d8"
+        ]
+      },
+      "carvao": {
+        "role": "neutral",
+        "displayName": "Carvão",
+        "canonical": "#1E2A2E",
+        "tonalRamp": [
+          "#1e2a2e",
+          "#37474f",
+          "#6b7a7e",
+          "#9aa7ab",
+          "#c9d4d8",
+          "#e2e8ec",
+          "#e9eff1",
+          "#f4f8f9"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Confirmado",
+        "canonical": "#137333"
+      },
+      "pend": {
+        "role": "status",
+        "displayName": "Pendente",
+        "canonical": "#B3261E"
+      },
+      "aviso": {
+        "role": "status",
+        "displayName": "Aviso",
+        "canonical": "#8A5A00"
+      }
+    },
+    "typographyMeta": {
+      "titulo-secao": {
+        "displayName": "Titulo Secao",
+        "purpose": "Títulos dos painéis dos passos 1, 2 e 3."
+      },
+      "corpo": {
+        "displayName": "Corpo",
+        "purpose": "Texto de status, cards e opções."
+      },
+      "campo": {
+        "displayName": "Campo",
+        "purpose": "Valores digitados em campos."
+      },
+      "botao": {
+        "displayName": "Botao",
+        "purpose": "Rótulo de botões."
+      },
+      "rotulo": {
+        "displayName": "Rotulo",
+        "purpose": "Rótulos de campo e dado em caixa alta."
+      },
+      "dica": {
+        "displayName": "Dica",
+        "purpose": "Texto de ajuda."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "PLU, EAN, ID e número do pedido."
+      },
+      "doc-corpo": {
+        "displayName": "Doc Corpo",
+        "purpose": "Corpo do documento A4."
+      },
+      "doc-titulo": {
+        "displayName": "Doc Titulo",
+        "purpose": "Título do documento impresso."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sombra",
+        "value": "0 1px 2px rgba(30,42,46,.06), 0 6px 20px rgba(30,42,46,.06)",
+        "purpose": "Painéis, abas e hover de cards."
+      },
+      {
+        "name": "sombra-forte",
+        "value": "0 10px 30px rgba(30,42,46,.12)",
+        "purpose": "Lista suspensa de sugestões."
+      },
+      {
+        "name": "sombra-folha",
+        "value": "0 10px 34px rgba(30,42,46,.16)",
+        "purpose": "Folha A4 na prévia."
+      },
+      {
+        "name": "sombra-barra",
+        "value": "0 2px 10px rgba(30,42,46,.05)",
+        "purpose": "Barra superior."
+      },
+      {
+        "name": "sombra-botao",
+        "value": "0 4px 12px rgba(30,42,46,.14)",
+        "purpose": "Hover de botões grandes."
+      }
+    ],
+    "motion": [
+      {
+        "name": "rapido",
+        "value": "0.15s ease",
+        "purpose": "Hover de botões, cards e candidatos."
+      },
+      {
+        "name": "campo",
+        "value": "0.2s ease",
+        "purpose": "Foco e hover de campos."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compacto",
+        "value": "920px"
+      },
+      {
+        "name": "celular",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "botao-primario",
+      "description": "Ação principal do passo.",
+      "html": "<button class=\"ds-btn ds-btn-primario\">Interpretar pedido</button>",
+      "css": ".ds-btn{font-family:Aller,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;padding:0 20px;height:44px;border-radius:999px;cursor:pointer;border:1px solid #D3DCE0;background:#fff;color:#1E2A2E;transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}.ds-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,42,46,.14)}.ds-btn:focus-visible{outline:3px solid rgba(35,111,161,.35);outline-offset:2px}.ds-btn:active{transform:none}.ds-btn-primario{background:#236fa1;border-color:#236fa1;color:#fff}.ds-btn-primario:hover{background:#1D5C87;border-color:#1D5C87}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "botao-secundario",
+      "description": "Ação permitida com ressalva.",
+      "html": "<button class=\"ds-btn ds-btn-sec\">Imprimir prévia (aguardando conferência)</button>",
+      "css": ".ds-btn{font-family:Aller,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;padding:0 20px;height:44px;border-radius:999px;cursor:pointer;border:1px solid #D3DCE0;background:#fff;color:#1E2A2E;transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}.ds-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,42,46,.14)}.ds-btn:focus-visible{outline:3px solid rgba(35,111,161,.35);outline-offset:2px}.ds-btn:active{transform:none}.ds-btn-sec{background:#FDF6D8;border-color:#ecc625;color:#8A5A00}.ds-btn-sec:hover{background:#FBEDB2}"
+    },
+    {
+      "name": "Botão perigo",
+      "kind": "button",
+      "refersTo": "botao-perigo",
+      "description": "Descartar ou cancelar.",
+      "html": "<button class=\"ds-btn ds-btn-perigo\">Limpar e começar outro</button>",
+      "css": ".ds-btn{font-family:Aller,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;padding:0 20px;height:44px;border-radius:999px;cursor:pointer;border:1px solid #D3DCE0;background:#fff;color:#1E2A2E;transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}.ds-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,42,46,.14)}.ds-btn:focus-visible{outline:3px solid rgba(35,111,161,.35);outline-offset:2px}.ds-btn:active{transform:none}.ds-btn-perigo{border-color:#E8B4B0;color:#B3261E}.ds-btn-perigo:hover{background:#FCE8E6;border-color:#B3261E}"
+    },
+    {
+      "name": "Botão mini",
+      "kind": "button",
+      "refersTo": "botao-mini",
+      "description": "Ações dentro de cards.",
+      "html": "<button class=\"ds-mini\">Trocar produto</button>",
+      "css": ".ds-mini{font-family:Aller,'Segoe UI',sans-serif;font-size:12px;font-weight:700;height:32px;padding:0 14px;border-radius:999px;border:1px solid #D3DCE0;background:#fff;color:#1E2A2E;cursor:pointer;transition:.15s}.ds-mini:hover{background:#EBF3F8;border-color:#236fa1;color:#236fa1}.ds-mini:focus-visible{outline:3px solid rgba(35,111,161,.35);outline-offset:2px}.ds-mini:active{background:#d9e8f2}"
+    },
+    {
+      "name": "Campo de texto",
+      "kind": "input",
+      "refersTo": "campo-texto",
+      "description": "Campo com rótulo em caixa alta.",
+      "html": "<label class=\"ds-campo\"><span>CNPJ do cliente</span><input placeholder=\"00.000.000/0000-00\"></label>",
+      "css": ".ds-campo{display:flex;flex-direction:column;gap:6px;font-family:Aller,'Segoe UI',sans-serif}.ds-campo span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6B7A7E}.ds-campo input{font:600 14px Aller,'Segoe UI',sans-serif;color:#1E2A2E;height:44px;padding:10px 14px;border:1px solid #D3DCE0;border-radius:10px;background:#FBFCFD;outline:none;transition:.2s}.ds-campo input::placeholder{color:#9AA7AB;font-weight:400}.ds-campo input:hover{border-color:#B9C6CB}.ds-campo input:focus,.ds-campo input:focus-visible{border-color:#236fa1;background:#fff;box-shadow:0 0 0 4px rgba(35,111,161,.14)}"
+    },
+    {
+      "name": "Abas",
+      "kind": "nav",
+      "refersTo": "aba",
+      "description": "Troca entre criar pedido e pedidos salvos.",
+      "html": "<nav class=\"ds-abas\"><button class=\"ds-aba ativa\">Criar / editar pedido</button><button class=\"ds-aba\">Pedidos salvos</button></nav>",
+      "css": ".ds-abas{display:flex;gap:8px}.ds-aba{font:700 13px Aller,'Segoe UI',sans-serif;padding:0 20px;height:40px;border-radius:999px;cursor:pointer;background:#fff;border:1px solid #E2E8EC;color:#6B7A7E;box-shadow:0 1px 2px rgba(30,42,46,.06),0 6px 20px rgba(30,42,46,.06)}.ds-aba:hover{border-color:#236fa1;color:#236fa1}.ds-aba:focus-visible{outline:3px solid rgba(35,111,161,.35);outline-offset:2px}.ds-aba:active{transform:translateY(1px)}.ds-aba.ativa{background:#428391;border-color:#428391;color:#fff}"
+    },
+    {
+      "name": "Chips de estado",
+      "kind": "chip",
+      "refersTo": "chip-ok",
+      "description": "Estado do item na conferência.",
+      "html": "<span class=\"ds-chip ok\">Identificado automaticamente</span> <span class=\"ds-chip pend\">Pendente de conferência</span>",
+      "css": ".ds-chip{font:700 10px Aller,'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px;border-radius:99px}.ds-chip.ok{background:#E6F4EA;color:#137333}.ds-chip.pend{background:#FCE8E6;color:#B3261E}"
+    },
+    {
+      "name": "Card de item",
+      "kind": "card",
+      "refersTo": "item-card",
+      "description": "Item na conferência com borda de estado.",
+      "html": "<div class=\"ds-item\"><span class=\"ds-item-chip\">Pendente de conferência</span> <em>Linha 3: \"03 Golden gatos 10kg\"</em><p><strong>Nenhum produto selecionado</strong></p><ul><li>Produto não encontrado na aba do cliente.</li></ul></div>",
+      "css": ".ds-item{font:400 13px Aller,'Segoe UI',sans-serif;color:#1E2A2E;border:1px solid #E2E8EC;border-left:5px solid #B3261E;border-radius:12px;padding:14px 16px;background:#FFFBFA;transition:box-shadow .15s}.ds-item:hover{box-shadow:0 1px 2px rgba(30,42,46,.06),0 6px 20px rgba(30,42,46,.06)}.ds-item em{font-size:12px;color:#6B7A7E}.ds-item strong{color:#B3261E}.ds-item ul{margin:8px 0 0;padding-left:18px;font-size:12px;color:#B3261E}.ds-item-chip{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px;border-radius:99px;background:#FCE8E6;color:#B3261E}"
+    },
+    {
+      "name": "Título de passo",
+      "kind": "custom",
+      "refersTo": "passo",
+      "description": "Cabeçalho de painel com círculo numerado.",
+      "html": "<h2 class=\"ds-h2\"><span class=\"ds-passo\">1</span>Cliente e texto do pedido</h2>",
+      "css": ".ds-h2{display:flex;align-items:center;gap:10px;margin:0;font-family:'Janda Manatee',Aller,sans-serif;font-weight:400;font-size:18px;letter-spacing:.01em;color:#236fa1}.ds-passo{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:#428391;color:#fff;font:700 15px Aller,sans-serif}"
+    },
+    {
+      "name": "Total do pedido",
+      "kind": "custom",
+      "refersTo": "total-pedido",
+      "description": "Faixa de total no documento A4.",
+      "html": "<div class=\"ds-total\">Total do pedido <strong>R$ 333,30</strong></div>",
+      "css": ".ds-total{display:inline-flex;gap:8mm;align-items:baseline;background:#1E2A2E;color:#fff;padding:2.5mm 5mm;border-radius:2mm;font:400 9.5pt Aller,'Segoe UI',sans-serif}.ds-total strong{font-size:13pt;font-variant-numeric:tabular-nums}"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Balcão de Conferência",
+    "overview": "O site é um balcão de conferência: a pessoa da equipe cola o texto do WhatsApp, olha item por item e só libera o pedido quando tudo está confirmado. Cada decisão visual serve a essa leitura rápida e segura. O verde-petróleo da Amipet dá a identidade, o azul marca o que é ação, e as três cores de estado (verde de confirmado, vermelho de pendente, âmbar de aviso) dizem em um olhar o que falta resolver. A personalidade da marca aparece em poucos lugares bem escolhidos: o logo, o selo \"Gerador de pedidos · atacado\" e os títulos dos passos na fonte Janda Manatee.\n\nA superfície é de **operação**, não de vitrine. Fundo creme claro, painéis brancos com cantos generosos e sombra suave, campos altos (44px) fáceis de acertar no computador e no celular. A densidade é média: o suficiente para ver vários itens na conferência sem rolar demais, sem virar planilha.\n\nA prévia é um objeto à parte: uma folha A4 vertical branca sobre um \"palco\" cinza-azulado, com unidades em milímetros e pontos. Ela é exatamente o que sai na impressora, por isso segue regras de papel (cabeçalho de tabela verde, total em faixa carvão, código de barras de 34 × 10 mm), não regras de tela.",
+    "keyCharacteristics": [
+      "Fluxo em três passos numerados (círculo verde de 30px + título em Janda Manatee).",
+      "Estado sempre visível por cor e por texto: borda esquerda de 5px nos cards, chips em caixa alta, faixas de resumo.",
+      "Botões em pílula; azul para a ação principal, amarelo para ação com ressalva, vermelho contornado para descartar.",
+      "Prévia de impressão fiel ao papel, em A4 vertical.",
+      "Português do Brasil em toda a interface; valores em reais com números tabulares."
+    ],
+    "rules": [
+      {
+        "name": "The Três Estados Rule",
+        "body": "Verde, vermelho e âmbar são reservados para confirmado, pendente e aviso. Nunca use essas cores para decoração, e nunca mostre um estado só pela cor: sempre há um chip, rótulo ou frase dizendo o que é.",
+        "section": "colors"
+      },
+      {
+        "name": "The Azul Age Rule",
+        "body": "Azul significa \"isto é clicável ou é a ação principal\". O verde da marca identifica; o azul age.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rótulo Caixa-Alta Rule",
+        "body": "Todo rótulo de campo ou de dado é pequeno, em negrito, caixa alta e espaçado, em cinza. O valor logo abaixo é que tem peso.",
+        "section": "typography"
+      },
+      {
+        "name": "The Papel Sem Sombra Rule",
+        "body": "Na impressão, nenhuma sombra, fundo de palco ou canto arredondado de tela sobrevive. O documento impresso é plano.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** usar Verde Amipet (#428391) para identidade e Azul de Ação (#236fa1) para tudo que é clicável ou principal.",
+      "**Do** mostrar estado com cor e texto juntos: borda esquerda de 5px, chip em caixa alta e motivo escrito.",
+      "**Do** manter campos e botões principais com 44px de altura e botões em pílula.",
+      "**Do** escrever rótulos em Aller 700, 11px, caixa alta, +0.08em, em cinza (#6B7A7E).",
+      "**Do** usar Janda Manatee só nos títulos dos painéis.",
+      "**Do** usar mono (Consolas) para PLU, EAN, ID e número do pedido, e números tabulares nos valores em reais.",
+      "**Do** tratar a prévia como papel: medidas em mm/pt, A4 vertical, sem sombras na impressão, e conferir que a prévia é idêntica ao impresso."
+    ],
+    "donts": [
+      "**Don't** usar verde #137333, vermelho #B3261E ou âmbar #8A5A00 como decoração; eles significam confirmado, pendente e aviso.",
+      "**Don't** usar o amarelo da marca (#ecc625) como fundo cheio ou cor de texto; ele aparece só como borda do botão secundário.",
+      "**Don't** criar novas cores de botão; os papéis são primário, secundário, perigo e mini.",
+      "**Don't** adicionar sombras fortes a painéis ou cards; a sombra forte é só para listas suspensas.",
+      "**Don't** mudar a orientação ou o tamanho do papel: a impressão é sempre A4 vertical.",
+      "**Don't** reorganizar o fluxo de três passos ou as duas abas; mudanças visuais refinam o que a equipe já conhece."
+    ]
+  }
+}

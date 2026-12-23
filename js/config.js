@@ -17,5 +17,12 @@ window.AMIPET_CONFIG = {
      É uma planilha SEPARADA da tabela de preços, compartilhada como Editor
      com quem salva pedidos. Também não é senha. Enquanto estiver vazio,
      o site não salva nem consulta pedidos. */
-  planilhaPedidosId: '1jw3aUDZp4j4d52OvHgSHgQ3GiRwWJSPL4c0yENhl0Cw'
+  planilhaPedidosId: '1jw3aUDZp4j4d52OvHgSHgQ3GiRwWJSPL4c0yENhl0Cw',
+
+  /* Aba "Cupom de desconto": planilha Google "produtos" (varejo), lida com o
+     mesmo login, só para leitura. cupomPlanilhaId = trecho entre /d/ e /edit;
+     cupomAbaGid = número depois de "gid=" no link (a aba com Código de Barras,
+     Descrição Completa e Venda). Também não são senhas. */
+  cupomPlanilhaId: '1t4EBdjXd5CGF3IW7WZhjhH5N_tBtfBEfeRFAh5g3ayc',
+  cupomAbaGid: 902317033
 };
