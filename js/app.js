@@ -579,6 +579,7 @@ function sairGoogle() {
   const naoSalvo = estado.pedidoId ? temAlteracoesNaoSalvas() : haPedido() || !!$('in-pedido').value.trim();
   if (naoSalvo && !confirm('Sair da conta? O que está na tela e não foi salvo será perdido.')) return;
   window.AmipetFonte.sair();
+  if (window.AmipetCupom) AmipetCupom.esquecerProduto();
   resetarFormulario();   // o navegador pode devolver o texto dos campos ao recarregar
   location.reload();
 }

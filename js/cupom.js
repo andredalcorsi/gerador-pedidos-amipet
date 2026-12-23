@@ -342,6 +342,14 @@
     window.print();
   }
 
+  /* Usado pelo botão Sair: apaga deste navegador o último produto e o preço.
+     Os textos editados do banner continuam. */
+  function esquecerProduto() {
+    try {
+      ['produto', 'descricao', 'preco'].forEach(c => localStorage.removeItem(PREFIXO + c));
+    } catch (e) { /* sem armazenamento */ }
+  }
+
   /* ---------- ciclo de vida ---------- */
   function iniciar() {
     if (iniciado || !$('cupom')) return;
@@ -373,5 +381,5 @@
     else listaProdutos = [];   // recarrega quando a aba for aberta
   }
 
-  window.AmipetCupom = { mostrar: mostrar, aoEntrar: aoEntrar, recarregar: carregarBase };
+  window.AmipetCupom = { mostrar: mostrar, aoEntrar: aoEntrar, recarregar: carregarBase, esquecerProduto: esquecerProduto };
 })();

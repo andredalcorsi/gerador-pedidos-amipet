@@ -51,7 +51,7 @@ Ferramenta interna, feita sob medida para a tabela de preços da Amipet (uma aba
 
 ## Evidence on Hand
 
-- Exemplos reais de pedidos e resultados conferidos na aba RG RAÇÕES (ver `LEIA-ME.md`).
+- Exemplos reais de pedidos e resultados conferidos na aba CLIENTE EXEMPLO (ver `LEIA-ME.md`).
 - Capturas de tela em `capturas/` e exemplo de impressão em `exemplo-impressao-teste.pdf`.
 - Não há depoimentos, métricas formais ou dados de uso além do tempo de montagem (< 5 min); não inventar.
 
