@@ -18,6 +18,7 @@
   const ESCOPO_PLANILHAS = 'https://www.googleapis.com/auth/spreadsheets';
   const ESCOPO = ESCOPO_DRIVE + ' ' + ESCOPO_PLANILHAS;
   const CHAVE_SESSAO = 'amipet_token_drive';
+  const CHAVE_TROCAR = 'amipet_escolher_conta';   // depois de sair, o próximo login pergunta qual conta usar
   const API = 'https://www.googleapis.com/drive/v3/files/';
   const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const MIME_SHEETS = 'application/vnd.google-apps.spreadsheet';
@@ -67,22 +68,27 @@
         callback: resp => {
           if (resp.error) return reject(erro('LOGIN', 'O Google não liberou o acesso: ' + (resp.error_description || resp.error)));
           token = { valor: resp.access_token, expiraEm: Date.now() + Number(resp.expires_in || 3600) * 1000, escopo: resp.scope || '' };
-          try { sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(token)); } catch (e) { /* sem armazenamento */ }
+          try {
+            sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(token));
+            localStorage.removeItem(CHAVE_TROCAR);
+          } catch (e) { /* sem armazenamento */ }
           resolve();
         },
         error_callback: e => reject(erro('LOGIN', e && e.type === 'popup_closed'
           ? 'O login não terminou. Entre de novo.'
           : 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.'))
       });
-      cliente.requestAccessToken({ prompt: '' });
+      let escolherConta = false;
+      try { escolherConta = localStorage.getItem(CHAVE_TROCAR) === '1'; } catch (e) { /* sem armazenamento */ }
+      cliente.requestAccessToken({ prompt: escolherConta ? 'select_account' : '' });
     });
   }
 
+  /* Sai só neste navegador. Não revoga a permissão no Google: isso derrubaria
+     também os outros computadores que usam a mesma conta. */
   function sair() {
-    if (token && token.valor && window.google && google.accounts && google.accounts.oauth2) {
-      google.accounts.oauth2.revoke(token.valor, () => {});
-    }
     esquecerToken();
+    try { localStorage.setItem(CHAVE_TROCAR, '1'); } catch (e) { /* sem armazenamento */ }
     cache = null;
   }
 

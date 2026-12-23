@@ -510,6 +510,7 @@ function atualizarBotoesBase() {
   const faltaPermissaoPedidos = logado && window.AmipetPedidos && AmipetPedidos.configurado() && !fonte.podeGravarPlanilhas();
   $('btn-entrar').hidden = !(fonte && fonte.configurado) || (logado && !faltaPermissaoPedidos);
   $('btn-recarregar').hidden = !logado && !(window.google && google.script && google.script.run);
+  $('btn-sair').hidden = !logado;
 }
 
 /* Recebe a base já lida (do Drive ou do Apps Script) e libera a tela. */
@@ -567,6 +568,19 @@ function entrarGoogle() {
     if (window.AmipetCupom) AmipetCupom.aoEntrar();
     renderizar();
   }, falhaBase);
+}
+
+/* Sai da conta e recarrega a página, para não deixar preços nem pedidos na tela. */
+function sairGoogle() {
+  if (estado.salvando) {
+    alert('O pedido está sendo salvo. Espere terminar para sair.');
+    return;
+  }
+  const naoSalvo = estado.pedidoId ? temAlteracoesNaoSalvas() : haPedido() || !!$('in-pedido').value.trim();
+  if (naoSalvo && !confirm('Sair da conta? O que está na tela e não foi salvo será perdido.')) return;
+  window.AmipetFonte.sair();
+  resetarFormulario();   // o navegador pode devolver o texto dos campos ao recarregar
+  location.reload();
 }
 
 /* "Ler pedido" só fica disponível com a planilha carregada e texto colado. */
@@ -1394,6 +1408,7 @@ function iniciar() {
   $('btn-limpar').addEventListener('click', limpar);
   $('btn-recarregar').addEventListener('click', () => carregarBase(true));
   $('btn-entrar').addEventListener('click', entrarGoogle);
+  $('btn-sair').addEventListener('click', sairGoogle);
   let timer;
   const aoDigitar = () => {
     clearTimeout(timer);

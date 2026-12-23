@@ -77,7 +77,8 @@ button, input, textarea, select { font-family: inherit; }
 .logo-app { display: block; height: 44px; width: auto; }
 .nome-app { margin: 12px 0 0; font-size: 15px; font-weight: 400; line-height: 1.2; color: var(--texto-2); white-space: nowrap; }
 
-.base { position: relative; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+.base { position: relative; margin-left: auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+#btn-sair { flex: none; }
 .status-base { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto-2); min-width: 0; }
 .status-base::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--borda-campo); }
 .status-base.ok::before { background: var(--ok); }
@@ -445,18 +446,28 @@ button:disabled { cursor: not-allowed; }
 /* ---------- TELAS MENORES ---------- */
 @media screen and (max-width: 920px) {
   html { scroll-padding-top: 12px; }
-  #barra { position: static; }
+  /* Duas linhas: logo e Sair em cima, situação dos preços embaixo. */
+  #barra { position: static; flex-wrap: wrap; }
+  #btn-sair { order: 1; margin-left: auto; }
+  .base { order: 2; flex: 1 1 100%; justify-content: flex-start; }
+  #btn-recarregar { margin-left: auto; }
   .entradas { grid-template-columns: minmax(0, 1fr); }
   .bloco-entrada + .bloco-entrada { padding-top: 24px; border-top: 1px solid var(--linha); }
   .painel { padding: 22px 20px; }
   #palco { padding: 12px; }
 }
+@media screen and (max-width: 360px) {
+  .marca-app { gap: 8px; }
+  #btn-sair { width: 44px; padding: 0; }
+  #btn-sair span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 @media screen and (max-width: 600px) {
-  #barra { flex-wrap: wrap; padding: 8px 16px 10px; }
+  #barra { padding: 8px 16px 10px; }
   .logo-app { height: 38px; }
   .nome-app { font-size: 14px; margin-top: 10px; }
-  .base { flex: 1 1 100%; justify-content: flex-start; }
-  #btn-recarregar { margin-left: auto; width: 44px; padding: 0; }
+  #barra { column-gap: 8px; }
+  .base { column-gap: 8px; }
+  #btn-recarregar { width: 44px; padding: 0; }
   #btn-recarregar span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .det-base { left: 0; right: 0; width: auto; }
   .abas { padding: 6px 16px 0; gap: 0; justify-content: space-between; }
